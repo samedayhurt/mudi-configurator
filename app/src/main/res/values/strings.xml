@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GL-iNet Configurator</string>
+    <string name="app_description">Secure router configuration tool for GL-iNet routers</string>
+
+    <!-- Connection Screen -->
+    <string name="router_ip_hint">Router IP Address</string>
+    <string name="password_hint">Router Password</string>
+    <string name="connect_button">Connect to Router</string>
+    <string name="connecting">Connecting...</string>
+
+    <!-- Configuration Steps -->
+    <string name="step_connection">Router Connection</string>
+    <string name="step_firmware">Firmware Update</string>
+    <string name="step_packages">Package Removal</string>
+    <string name="step_mac">MAC Address Change</string>
+    <string name="step_hostname">Hostname Configuration</string>
+    <string name="step_ssid">SSID Configuration</string>
+    <string name="step_internet">Internet Connection</string>
+    <string name="step_firewall">Firewall Configuration</string>
+    <string name="step_vpn">VPN Setup</string>
+    <string name="step_dns">DNS Configuration</string>
+    <string name="step_bluemerle">Blue-Merle Installation</string>
+
+    <!-- Errors -->
+    <string name="error_connection">Connection failed</string>
+    <string name="error_ssh">SSH connection failed</string>
+    <string name="error_http">HTTP connection failed</string>
+    <string name="error_generic">An error occurred</string>
+
+    <!-- Success -->
+    <string name="success_configured">Router configured successfully!</string>
+</resources>
