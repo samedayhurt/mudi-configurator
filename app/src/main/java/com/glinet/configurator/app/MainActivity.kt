@@ -8,11 +8,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.AndroidEntryPoint
 import timber.log.Timber
+import com.glinet.configurator.presentation.navigation.NavGraph
+import com.glinet.configurator.presentation.ui.theme.MudiConfiguratorTheme
 
 /**
  * Main activity for the Mudi Configurator application.
@@ -49,32 +48,12 @@ class MainActivity : ComponentActivity() {
  */
 @Composable
 fun MudiConfiguratorContent() {
-    MaterialTheme {
+    MudiConfiguratorTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
         ) {
-            val navController = rememberNavController()
-
-            NavHost(
-                navController = navController,
-                startDestination = "home"
-            ) {
-                composable("home") {
-                    HomeScreen()
-                }
-            }
+            NavGraph()
         }
     }
-}
-
-/**
- * Placeholder home screen composable.
- * Replace with actual home screen implementation.
- */
-@Composable
-fun HomeScreen() {
-    // Placeholder for home screen UI
-    // This will be replaced with actual implementation
-    androidx.compose.material3.Text("Welcome to Mudi Configurator")
 }
