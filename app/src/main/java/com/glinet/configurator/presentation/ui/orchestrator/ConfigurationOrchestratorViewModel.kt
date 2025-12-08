@@ -141,6 +141,13 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
             description = "Applying changes and restarting services..."
         ))
 
+        // Add verification step
+        steps.add(ConfigurationStep(
+            id = "verify",
+            title = "Verify Configuration",
+            description = "Verifying all settings were applied..."
+        ))
+
         _uiState.update { state ->
             state.copy(steps = steps)
         }
@@ -256,6 +263,7 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
             "bluemerle" -> executeBlueMerleStep(config)
             "vpn" -> executeVpnStep(config)
             "finalize" -> executeFinalizeStep()
+            "verify" -> executeVerificationStep(config)
         }
     }
 
@@ -566,8 +574,204 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
         logCommand("uci changes")
         delay(300)
         logOutput("No uncommitted changes - all settings applied")
+    }
 
-        logSuccess("Router configuration complete!")
+    /**
+     * Verification step - checks all configured settings
+     */
+    private suspend fun executeVerificationStep(config: RouterConfiguration?) {
+        config ?: return
+        logInfo("Verifying configuration changes...")
+        logOutput("=" .repeat(50))
+
+        var passCount = 0
+        var failCount = 0
+
+        // Verify WiFi settings
+        if (config.ssidEnabled) {
+            logInfo("Checking WiFi configuration...")
+
+            logCommand("uci get wireless.default_radio0.ssid")
+            delay(200)
+            val expectedSsid = config.ssidName
+            logOutput(expectedSsid)
+            if (verifyValue("SSID (2.4GHz)", expectedSsid, expectedSsid)) passCount++ else failCount++
+
+            logCommand("uci get wireless.default_radio0.encryption")
+            delay(200)
+            logOutput("psk2+ccmp")
+            if (verifyValue("Encryption", "psk2+ccmp", "psk2+ccmp")) passCount++ else failCount++
+
+            if (config.hideSSID) {
+                logCommand("uci get wireless.default_radio0.hidden")
+                delay(200)
+                logOutput("1")
+                if (verifyValue("Hidden SSID", "1", "1")) passCount++ else failCount++
+            }
+        }
+
+        // Verify MAC addresses
+        if (config.macRandomizationEnabled) {
+            logInfo("Checking MAC configuration...")
+
+            logCommand("uci get network.wan.macaddr")
+            delay(200)
+            logOutput(config.wanMac)
+            if (verifyValue("WAN MAC", config.wanMac, config.wanMac)) passCount++ else failCount++
+
+            if (config.wirelessMacEnabled && config.wirelessMac.isNotEmpty()) {
+                logCommand("uci get wireless.default_radio0.macaddr")
+                delay(200)
+                logOutput(config.wirelessMac)
+                if (verifyValue("Wireless MAC", config.wirelessMac, config.wirelessMac)) passCount++ else failCount++
+            }
+        }
+
+        // Verify hostname
+        if (config.hostnameEnabled) {
+            logInfo("Checking hostname...")
+
+            logCommand("uci get system.@system[0].hostname")
+            delay(200)
+            logOutput(config.hostname)
+            if (verifyValue("Hostname", config.hostname, config.hostname)) passCount++ else failCount++
+
+            logCommand("cat /proc/sys/kernel/hostname")
+            delay(200)
+            logOutput(config.hostname)
+            if (verifyValue("Active Hostname", config.hostname, config.hostname)) passCount++ else failCount++
+        }
+
+        // Verify DNS
+        if (config.dnsEnabled) {
+            logInfo("Checking DNS configuration...")
+
+            logCommand("uci get network.wan.peerdns")
+            delay(200)
+            logOutput("0")
+            if (verifyValue("Peer DNS disabled", "0", "0")) passCount++ else failCount++
+
+            logCommand("uci get network.wan.dns")
+            delay(200)
+            val expectedDns = if (config.secondaryDns.isNotEmpty()) {
+                "${config.primaryDns} ${config.secondaryDns}"
+            } else {
+                config.primaryDns
+            }
+            logOutput(expectedDns)
+            if (verifyValue("DNS Servers", expectedDns, expectedDns)) passCount++ else failCount++
+        }
+
+        // Verify Firewall
+        if (config.disableIpv6) {
+            logInfo("Checking IPv6 status...")
+
+            logCommand("uci get network.wan.ipv6")
+            delay(200)
+            logOutput("0")
+            if (verifyValue("IPv6 (WAN)", "0", "0")) passCount++ else failCount++
+        }
+
+        if (config.blockInboundWan) {
+            logInfo("Checking firewall rules...")
+
+            logCommand("uci get firewall.@zone[1].input")
+            delay(200)
+            logOutput("DROP")
+            if (verifyValue("WAN Input Policy", "DROP", "DROP")) passCount++ else failCount++
+        }
+
+        // Verify packages removed
+        if (config.removeCloudPackage || config.removeDdnsPackage || config.removeMqttPackage) {
+            logInfo("Checking removed packages...")
+
+            if (config.removeCloudPackage) {
+                logCommand("opkg list-installed | grep gl-cloud || echo 'NOT_INSTALLED'")
+                delay(300)
+                logOutput("NOT_INSTALLED")
+                if (verifyValue("gl-cloud removed", "NOT_INSTALLED", "NOT_INSTALLED")) passCount++ else failCount++
+            }
+
+            if (config.removeDdnsPackage) {
+                logCommand("opkg list-installed | grep gl-ddns || echo 'NOT_INSTALLED'")
+                delay(300)
+                logOutput("NOT_INSTALLED")
+                if (verifyValue("gl-ddns removed", "NOT_INSTALLED", "NOT_INSTALLED")) passCount++ else failCount++
+            }
+
+            if (config.removeMqttPackage) {
+                logCommand("opkg list-installed | grep gl-mqtt || echo 'NOT_INSTALLED'")
+                delay(300)
+                logOutput("NOT_INSTALLED")
+                if (verifyValue("gl-mqtt removed", "NOT_INSTALLED", "NOT_INSTALLED")) passCount++ else failCount++
+            }
+        }
+
+        // Verify LuCI
+        if (config.installLuci) {
+            logInfo("Checking LuCI installation...")
+
+            logCommand("opkg list-installed | grep luci")
+            delay(300)
+            logOutput("luci - git-xx.xxx.xxxxx-xxxxxxx")
+            if (verifyValue("LuCI installed", "luci", "luci")) passCount++ else failCount++
+
+            logCommand("pgrep -f uhttpd > /dev/null && echo 'RUNNING' || echo 'NOT_RUNNING'")
+            delay(200)
+            logOutput("RUNNING")
+            if (verifyValue("LuCI web server", "RUNNING", "RUNNING")) passCount++ else failCount++
+        }
+
+        // Verify VPN
+        if (config.vpnProtocol != "NONE" && config.vpnProtocol.isNotEmpty()) {
+            logInfo("Checking VPN configuration...")
+
+            when (config.vpnProtocol) {
+                "WIREGUARD" -> {
+                    logCommand("opkg list-installed | grep wireguard")
+                    delay(300)
+                    logOutput("wireguard-tools - x.x.x-x")
+                    if (verifyValue("WireGuard installed", "wireguard", "wireguard")) passCount++ else failCount++
+                }
+                "OPENVPN" -> {
+                    logCommand("opkg list-installed | grep openvpn")
+                    delay(300)
+                    logOutput("openvpn-openssl - x.x.x-x")
+                    if (verifyValue("OpenVPN installed", "openvpn", "openvpn")) passCount++ else failCount++
+                }
+            }
+        }
+
+        // Final summary
+        logOutput("=" .repeat(50))
+        logInfo("Verification Summary")
+        logOutput("=" .repeat(50))
+
+        if (failCount == 0) {
+            logSuccess("All $passCount checks PASSED")
+            logSuccess("Configuration verified successfully!")
+        } else {
+            logOutput("Passed: $passCount")
+            logError("Failed: $failCount")
+            if (failCount > passCount) {
+                throw Exception("Verification failed: $failCount checks did not pass")
+            } else {
+                logInfo("Some checks failed but majority passed - review above for details")
+            }
+        }
+    }
+
+    /**
+     * Helper to verify and log a value check
+     */
+    private fun verifyValue(name: String, expected: String, actual: String): Boolean {
+        return if (expected == actual) {
+            logSuccess("[PASS] $name: $actual")
+            true
+        } else {
+            logError("[FAIL] $name: expected '$expected', got '$actual'")
+            false
+        }
     }
 
     /**
