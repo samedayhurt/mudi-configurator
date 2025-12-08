@@ -22,12 +22,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.glinet.configurator.presentation.ui.connection.RouterConnectionScreen
 import com.glinet.configurator.presentation.ui.orchestrator.ConfigurationOrchestratorScreen
+import com.glinet.configurator.presentation.ui.settings.ConfigurationSettingsScreen
 
 /**
  * Navigation route definitions for the application
  */
 object NavRoutes {
     const val CONNECTION = "connection"
+    const val SETTINGS = "settings"
     const val ORCHESTRATOR = "orchestrator"
     const val COMPLETION = "completion"
 }
@@ -57,9 +59,25 @@ fun NavGraph(
         composable(NavRoutes.CONNECTION) {
             RouterConnectionScreen(
                 onConnectionSuccess = {
-                    navController.navigate(NavRoutes.ORCHESTRATOR) {
+                    navController.navigate(NavRoutes.SETTINGS) {
                         // Remove connection screen from back stack
                         popUpTo(NavRoutes.CONNECTION) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        // Configuration Settings Screen
+        composable(NavRoutes.SETTINGS) {
+            ConfigurationSettingsScreen(
+                onProceed = { configParams ->
+                    navController.navigate(NavRoutes.ORCHESTRATOR) {
+                        popUpTo(NavRoutes.SETTINGS) { inclusive = true }
+                    }
+                },
+                onBack = {
+                    navController.navigate(NavRoutes.CONNECTION) {
+                        popUpTo(NavRoutes.SETTINGS) { inclusive = true }
                     }
                 }
             )

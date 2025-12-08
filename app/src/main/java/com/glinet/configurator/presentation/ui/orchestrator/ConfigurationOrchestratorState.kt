@@ -1,6 +1,7 @@
 package com.glinet.configurator.presentation.ui.orchestrator
 
 import com.glinet.configurator.core.result.Result
+import com.glinet.configurator.presentation.ui.components.TerminalLine
 
 /**
  * Represents a configuration step in the orchestration process.
@@ -45,7 +46,8 @@ data class ConfigurationOrchestratorState(
     val orchestrationResult: Result<Unit>? = null,
     val errorMessage: String? = null,
     val isAutoStartEnabled: Boolean = false,
-    val completedStepsCount: Int = 0
+    val completedStepsCount: Int = 0,
+    val terminalLines: List<TerminalLine> = emptyList()
 ) {
     /**
      * Gets the currently active step

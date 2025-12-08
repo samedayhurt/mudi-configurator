@@ -1,0 +1,138 @@
+package com.glinet.configurator.presentation.ui.settings
+
+import com.glinet.configurator.core.util.MacOui
+import com.glinet.configurator.core.util.RouterMacOui
+
+/**
+ * DNS provider options
+ */
+enum class DnsProvider(val displayName: String, val primary: String, val secondary: String) {
+    CLOUDFLARE("Cloudflare", "1.1.1.1", "1.0.0.1"),
+    CLOUDFLARE_MALWARE("Cloudflare (Malware Block)", "1.1.1.2", "1.0.0.2"),
+    CLOUDFLARE_FAMILY("Cloudflare (Family)", "1.1.1.3", "1.0.0.3"),
+    GOOGLE("Google", "8.8.8.8", "8.8.4.4"),
+    QUAD9("Quad9", "9.9.9.9", "149.112.112.112"),
+    QUAD9_UNSECURED("Quad9 (No Filtering)", "9.9.9.10", "149.112.112.10"),
+    OPENDNS("OpenDNS", "208.67.222.222", "208.67.220.220"),
+    OPENDNS_FAMILY("OpenDNS (Family)", "208.67.222.123", "208.67.220.123"),
+    ADGUARD("AdGuard", "94.140.14.14", "94.140.15.15"),
+    ADGUARD_FAMILY("AdGuard (Family)", "94.140.14.15", "94.140.15.16"),
+    MULLVAD("Mullvad", "100.64.0.1", "100.64.0.2"),
+    CUSTOM("Custom", "", "")
+}
+
+/**
+ * VPN protocol options
+ */
+enum class VpnProtocol(val displayName: String) {
+    NONE("None"),
+    OPENVPN("OpenVPN"),
+    WIREGUARD("WireGuard")
+}
+
+/**
+ * UI State for Configuration Settings screen.
+ */
+data class ConfigurationSettingsState(
+    // Network Settings
+    val ssidEnabled: Boolean = true,
+    val ssidName: String = "MUDI_Secure",
+    val ssidPassword: String = "",
+    val hideSSID: Boolean = false,
+
+    // DNS Settings
+    val dnsEnabled: Boolean = true,
+    val dnsProvider: DnsProvider = DnsProvider.CLOUDFLARE,
+    val customPrimaryDns: String = "",
+    val customSecondaryDns: String = "",
+
+    // MAC Address Settings
+    val macRandomizationEnabled: Boolean = true,
+    val selectedVendor: String = "Ubiquiti Networks",
+    val generatedMac: String = "",
+    val wirelessMacEnabled: Boolean = true,
+    val wirelessMac: String = "",
+
+    // Hostname Settings
+    val hostnameEnabled: Boolean = true,
+    val hostname: String = "router",
+
+    // Firewall Settings
+    val disableIpv6: Boolean = true,
+    val installLuci: Boolean = false,
+    val blockInboundWan: Boolean = true,
+
+    // Package Removal
+    val removeCloudPackage: Boolean = true,
+    val removeDdnsPackage: Boolean = true,
+    val removeMqttPackage: Boolean = true,
+
+    // VPN Settings
+    val vpnProtocol: VpnProtocol = VpnProtocol.NONE,
+    val vpnConfigPath: String = "",
+    val vpnKillSwitch: Boolean = true,
+
+    // BlueMerle Settings
+    val installBlueMerle: Boolean = false,
+    val changeImei: Boolean = false,
+    val newImei: String = "",
+
+    // Firmware Settings
+    val upgradeFirmware: Boolean = false,
+    val firmwareUrl: String = "",
+
+    // Available vendors for MAC selection
+    val availableVendors: List<String> = RouterMacOui.vendors,
+
+    // Validation errors
+    val ssidError: String? = null,
+    val passwordError: String? = null,
+    val dnsError: String? = null,
+    val macError: String? = null,
+    val hostnameError: String? = null,
+    val imeiError: String? = null
+) {
+    /**
+     * Check if form is valid for proceeding
+     */
+    val isValid: Boolean
+        get() = ssidError == null &&
+                passwordError == null &&
+                dnsError == null &&
+                macError == null &&
+                hostnameError == null &&
+                imeiError == null &&
+                (!ssidEnabled || (ssidName.isNotBlank() && ssidPassword.length >= 8)) &&
+                (!dnsEnabled || dnsProvider != DnsProvider.CUSTOM ||
+                    (customPrimaryDns.isNotBlank())) &&
+                (!macRandomizationEnabled || generatedMac.isNotBlank()) &&
+                (!hostnameEnabled || hostname.isNotBlank()) &&
+                (!changeImei || newImei.length == 15)
+
+    /**
+     * Get the effective DNS servers based on selection
+     */
+    val effectivePrimaryDns: String
+        get() = if (dnsProvider == DnsProvider.CUSTOM) customPrimaryDns else dnsProvider.primary
+
+    val effectiveSecondaryDns: String
+        get() = if (dnsProvider == DnsProvider.CUSTOM) customSecondaryDns else dnsProvider.secondary
+
+    /**
+     * Summary of enabled features for display
+     */
+    val enabledFeaturesSummary: String
+        get() {
+            val features = mutableListOf<String>()
+            if (ssidEnabled) features.add("SSID")
+            if (dnsEnabled) features.add("DNS")
+            if (macRandomizationEnabled) features.add("MAC")
+            if (hostnameEnabled) features.add("Hostname")
+            if (disableIpv6) features.add("IPv6 Disable")
+            if (removeCloudPackage || removeDdnsPackage || removeMqttPackage) features.add("Package Removal")
+            if (vpnProtocol != VpnProtocol.NONE) features.add("VPN")
+            if (installBlueMerle) features.add("BlueMerle")
+            if (upgradeFirmware) features.add("Firmware")
+            return features.joinToString(", ")
+        }
+}

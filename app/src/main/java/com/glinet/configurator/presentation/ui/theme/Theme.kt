@@ -82,26 +82,17 @@ private val DarkColorScheme = darkColorScheme(
 /**
  * Material3 theme for the GL.iNet Mudi Configurator application
  *
- * Supports both light and dark themes with dynamic colors on Android 12+
+ * Uses permanent dark theme for privacy-focused aesthetic.
  *
- * @param darkTheme Whether to use the dark theme
- * @param dynamicColor Whether to use dynamic colors (Android 12+)
  * @param content The composable content to apply the theme to
  */
 @Composable
 fun MudiConfiguratorTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
+    // Always use dark theme for privacy-focused aesthetic
+    val darkTheme = true
+    val colorScheme = DarkColorScheme
 
     val view = LocalView.current
     if (!view.isInEditMode) {

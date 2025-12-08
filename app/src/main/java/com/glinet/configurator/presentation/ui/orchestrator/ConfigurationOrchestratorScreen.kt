@@ -37,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.presentation.ui.components.ErrorDialogIfVisible
 import com.glinet.configurator.presentation.ui.components.ProgressStepper
+import com.glinet.configurator.presentation.ui.components.TerminalOutput
 
 /**
  * Configuration Orchestrator screen that displays and manages the configuration process.
@@ -170,6 +171,16 @@ fun ConfigurationContent(
             progress = uiState.progressPercentage,
             modifier = Modifier.fillMaxWidth()
         )
+
+        // Terminal Output
+        if (uiState.terminalLines.isNotEmpty() || uiState.isOrchestrating) {
+            TerminalOutput(
+                lines = uiState.terminalLines,
+                modifier = Modifier.fillMaxWidth(),
+                maxHeight = 250,
+                onClear = viewModel::clearTerminal
+            )
+        }
 
         // Action Buttons
         Row(
