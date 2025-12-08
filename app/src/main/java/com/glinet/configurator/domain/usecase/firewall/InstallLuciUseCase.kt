@@ -2,6 +2,7 @@ package com.glinet.configurator.domain.usecase.firewall
 
 import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.domain.exception.ConfigurationException
+import com.glinet.configurator.domain.repository.FirewallRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -14,7 +15,7 @@ import kotlinx.coroutines.withContext
  * @param firewallRepository The repository for firewall operations
  */
 class InstallLuciUseCase(
-    private val firewallRepository: Any // FirewallRepository
+    private val firewallRepository: FirewallRepository
 ) {
     /**
      * Executes the installation of Luci interface.

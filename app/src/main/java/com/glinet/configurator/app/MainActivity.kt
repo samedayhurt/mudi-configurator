@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
         Timber.d("MainActivity created")
 
         setContent {
-            MudiConfiguratorApp()
+            MudiConfiguratorContent()
         }
     }
 }
@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
  * - Overall surface/background
  */
 @Composable
-fun MudiConfiguratorApp() {
+fun MudiConfiguratorContent() {
     MaterialTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),

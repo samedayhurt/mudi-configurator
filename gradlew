@@ -7,6 +7,20 @@
 APP_NAME="Gradle"
 APP_BASE_NAME=`basename "$0"`
 
+# Use the maximum available, or set MAX_FD != -1 to use that value.
+MAX_FD="maximum"
+
+warn() {
+    echo "$*"
+}
+
+die() {
+    echo
+    echo "$*"
+    echo
+    exit 1
+}
+
 # Resolve links: $0 may be a link
 PRG="$0"
 while [ -h "$PRG" ] ; do
@@ -25,6 +39,22 @@ APP_HOME="`pwd -P`"
 cd "$SAVED" >/dev/null
 
 CLASSPATH=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
+
+# Determine OS-specific settings
+cygwin=false
+msys=false
+darwin=false
+case "`uname`" in
+  CYGWIN* )
+    cygwin=true
+    ;;
+  Darwin* )
+    darwin=true
+    ;;
+  MINGW* | MSYS* )
+    msys=true
+    ;;
+esac
 
 # Determine the Java command to use
 if [ -n "$JAVA_HOME" ] ; then

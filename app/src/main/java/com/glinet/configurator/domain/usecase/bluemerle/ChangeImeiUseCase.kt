@@ -2,6 +2,7 @@ package com.glinet.configurator.domain.usecase.bluemerle
 
 import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.domain.exception.BlueMerleException
+import com.glinet.configurator.domain.repository.BlueMerleRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -14,7 +15,7 @@ import kotlinx.coroutines.withContext
  * @param blueMerleRepository The repository for BlueMerle operations
  */
 class ChangeImeiUseCase(
-    private val blueMerleRepository: Any // BlueMerleRepository
+    private val blueMerleRepository: BlueMerleRepository
 ) {
     /**
      * Executes the IMEI change operation.

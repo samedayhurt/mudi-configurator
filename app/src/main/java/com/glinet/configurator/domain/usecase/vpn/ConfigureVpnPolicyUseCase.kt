@@ -2,6 +2,7 @@ package com.glinet.configurator.domain.usecase.vpn
 
 import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.domain.exception.ConfigurationException
+import com.glinet.configurator.domain.repository.VpnRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -14,7 +15,7 @@ import kotlinx.coroutines.withContext
  * @param vpnRepository The repository for VPN operations
  */
 class ConfigureVpnPolicyUseCase(
-    private val vpnRepository: Any // VpnRepository
+    private val vpnRepository: VpnRepository
 ) {
     /**
      * Executes the VPN policy configuration.

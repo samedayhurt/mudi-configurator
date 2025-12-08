@@ -2,6 +2,7 @@ package com.glinet.configurator.domain.usecase.packages
 
 import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.domain.exception.ConfigurationException
+import com.glinet.configurator.domain.repository.PackagesRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -14,7 +15,7 @@ import kotlinx.coroutines.withContext
  * @param packagesRepository The repository for package operations
  */
 class RemoveCloudPackageUseCase(
-    private val packagesRepository: Any // PackagesRepository
+    private val packagesRepository: PackagesRepository
 ) {
     /**
      * Executes the removal of the cloud package.

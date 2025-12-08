@@ -2,6 +2,7 @@ package com.glinet.configurator.data.datasource.remote.http
 
 import com.glinet.configurator.domain.exception.ConnectionException
 import com.glinet.configurator.domain.exception.NetworkException
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import timber.log.Timber
@@ -124,7 +125,7 @@ class RouterHttpClient(
      */
     fun validateUrl(): Boolean {
         return try {
-            okhttp3.HttpUrl.parse(baseUrl) != null
+            baseUrl.toHttpUrlOrNull() != null
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Invalid URL format: $baseUrl")
             false
@@ -138,7 +139,7 @@ class RouterHttpClient(
      */
     fun getRouterAddress(): String {
         return try {
-            val url = okhttp3.HttpUrl.parse(baseUrl)
+            val url = baseUrl.toHttpUrlOrNull()
             url?.host ?: baseUrl
         } catch (e: Exception) {
             baseUrl
@@ -152,7 +153,7 @@ class RouterHttpClient(
      */
     fun getRouterPort(): Int {
         return try {
-            val url = okhttp3.HttpUrl.parse(baseUrl)
+            val url = baseUrl.toHttpUrlOrNull()
             url?.port ?: -1
         } catch (e: Exception) {
             -1

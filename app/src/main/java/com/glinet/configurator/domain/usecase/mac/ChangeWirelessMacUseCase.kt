@@ -2,6 +2,7 @@ package com.glinet.configurator.domain.usecase.mac
 
 import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.domain.exception.ConfigurationException
+import com.glinet.configurator.domain.repository.MacRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -14,7 +15,7 @@ import kotlinx.coroutines.withContext
  * @param macRepository The repository for MAC address operations
  */
 class ChangeWirelessMacUseCase(
-    private val macRepository: Any // MacRepository
+    private val macRepository: MacRepository
 ) {
     /**
      * Executes the wireless MAC address change.

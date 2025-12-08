@@ -2,6 +2,7 @@ package com.glinet.configurator.domain.usecase.dns
 
 import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.domain.exception.NetworkException
+import com.glinet.configurator.domain.repository.DnsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -14,7 +15,7 @@ import kotlinx.coroutines.withContext
  * @param dnsRepository The repository for DNS operations
  */
 class ConfigureDnsUseCase(
-    private val dnsRepository: Any // DnsRepository
+    private val dnsRepository: DnsRepository
 ) {
     /**
      * Executes the DNS configuration.

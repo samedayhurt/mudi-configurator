@@ -1,5 +1,6 @@
 package com.glinet.configurator.presentation.ui.connection
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,6 +52,7 @@ import com.glinet.configurator.presentation.ui.components.ErrorDialogIfVisible
  * @param viewModel The ViewModel managing the connection state
  * @param modifier Modifier for the screen
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RouterConnectionScreen(
     onConnectionSuccess: () -> Unit,
@@ -191,10 +193,10 @@ fun RouterConnectionScreen(
     }
 
     // Error Dialog
-    val errorMessage = when (uiState.connectionResult) {
+    val connectionResult = uiState.connectionResult
+    val errorMessage = when (connectionResult) {
         is Result.Error -> {
-            val exception = uiState.connectionResult.exception
-            exception.message ?: "Failed to connect to the router"
+            connectionResult.exception.message ?: "Failed to connect to the router"
         }
         else -> null
     }

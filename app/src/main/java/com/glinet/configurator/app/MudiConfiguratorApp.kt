@@ -1,6 +1,7 @@
 package com.glinet.configurator.app
 
 import android.app.Application
+import com.glinet.configurator.BuildConfig
 import dagger.hilt.android.HiltAndroidApp
 import timber.log.Timber
 

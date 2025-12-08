@@ -1,5 +1,6 @@
 package com.glinet.configurator.presentation.ui.orchestrator
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,6 +53,7 @@ import com.glinet.configurator.presentation.ui.components.ProgressStepper
  * @param viewModel The ViewModel managing the orchestration state
  * @param modifier Modifier for the screen
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConfigurationOrchestratorScreen(
     onConfigurationComplete: () -> Unit,

@@ -2,6 +2,7 @@ package com.glinet.configurator.domain.usecase.orchestration
 
 import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.domain.exception.RouterException
+import com.glinet.configurator.domain.repository.OrchestrationRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -23,7 +24,7 @@ import kotlinx.coroutines.withContext
  * @param orchestrationRepository The repository for orchestration operations
  */
 class ExecuteFullConfigurationUseCase(
-    private val orchestrationRepository: Any // OrchestrationRepository
+    private val orchestrationRepository: OrchestrationRepository
 ) {
     /**
      * Executes the full configuration workflow.

@@ -1,5 +1,6 @@
 package com.glinet.configurator.presentation.navigation
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -96,6 +97,7 @@ fun NavGraph(
  * @param onFinish Callback when user finishes
  * @param modifier Modifier for the screen
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CompletionScreen(
     onFinish: () -> Unit,

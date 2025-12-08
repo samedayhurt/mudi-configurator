@@ -2,6 +2,7 @@ package com.glinet.configurator.domain.usecase.network
 
 import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.domain.exception.NetworkException
+import com.glinet.configurator.domain.repository.NetworkRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -13,7 +14,7 @@ import kotlinx.coroutines.withContext
  * @param networkRepository The repository for network operations
  */
 class ConfigureSsidUseCase(
-    private val networkRepository: Any // NetworkRepository
+    private val networkRepository: NetworkRepository
 ) {
     /**
      * Executes the SSID configuration.

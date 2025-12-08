@@ -2,6 +2,7 @@ package com.glinet.configurator.domain.usecase.firmware
 
 import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.domain.exception.FirmwareException
+import com.glinet.configurator.domain.repository.FirmwareRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -14,7 +15,7 @@ import kotlinx.coroutines.withContext
  * @param firmwareRepository The repository for firmware operations
  */
 class DownloadFirmwareUseCase(
-    private val firmwareRepository: Any // FirmwareRepository
+    private val firmwareRepository: FirmwareRepository
 ) {
     /**
      * Executes the firmware download.

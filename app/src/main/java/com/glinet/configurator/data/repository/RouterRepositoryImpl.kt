@@ -30,9 +30,9 @@ class RouterRepositoryImpl(
             val routerDto = httpDataSource.getRouterInfo()
             val router = Router(
                 model = routerDto.model,
-                firmwareVersion = routerDto.firmwareVersion,
-                uptime = routerDto.uptime,
-                macAddress = routerDto.macAddress
+                hostname = routerDto.hostname,
+                ipAddress = routerDto.ipAddress,
+                firmwareVersion = routerDto.firmwareVersion
             )
             emit(Result.Success(router))
         } catch (e: Exception) {

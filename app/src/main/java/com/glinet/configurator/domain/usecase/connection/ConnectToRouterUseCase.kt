@@ -2,6 +2,7 @@ package com.glinet.configurator.domain.usecase.connection
 
 import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.domain.exception.ConnectionException
+import com.glinet.configurator.domain.repository.RouterRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -14,7 +15,7 @@ import kotlinx.coroutines.withContext
  * @param routerRepository The repository for router operations
  */
 class ConnectToRouterUseCase(
-    private val routerRepository: Any // RouterRepository
+    private val routerRepository: RouterRepository
 ) {
     /**
      * Executes the connection to the router.

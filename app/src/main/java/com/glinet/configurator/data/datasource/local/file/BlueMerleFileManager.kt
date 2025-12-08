@@ -1,5 +1,6 @@
 package com.glinet.configurator.data.datasource.local.file
 
+import com.glinet.configurator.core.security.InputValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -15,6 +16,9 @@ import java.util.zip.ZipInputStream
  *
  * This file manager handles downloading Blue-Merle releases from GitHub,
  * extracting archives, and managing local cache.
+ *
+ * SECURITY: All filenames are sanitized to prevent path traversal attacks.
+ * ZIP extraction validates paths to prevent Zip Slip vulnerabilities.
  *
  * @param cacheDirectory The directory where Blue-Merle releases are cached
  * @param httpClient The OkHttp client for making HTTP requests
@@ -59,8 +63,15 @@ class BlueMerleFileManager(
                 throw Exception("Invalid content length: $contentLength")
             }
 
-            val fileName = downloadUrl.substringAfterLast("/").substringBefore("?")
+            // SECURITY: Sanitize filename to prevent path traversal
+            val rawFileName = downloadUrl.substringAfterLast("/").substringBefore("?")
+            val fileName = InputValidator.sanitizeFilename(rawFileName)
             val file = File(cacheDirectory, fileName)
+
+            // Double-check path is within cache directory
+            if (!InputValidator.isPathWithinDirectory(cacheDirectory, file)) {
+                throw SecurityException("Path traversal detected in release download")
+            }
 
             body.byteStream().use { inputStream ->
                 FileOutputStream(file).use { outputStream ->
@@ -183,11 +194,23 @@ class BlueMerleFileManager(
         }
     }
 
+    /**
+     * Extracts a ZIP file with Zip Slip protection.
+     *
+     * SECURITY: Validates all entry paths to prevent path traversal attacks.
+     */
     private fun extractZip(zipFile: File, outputDir: File) {
         ZipInputStream(FileInputStream(zipFile)).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
-                val newFile = File(outputDir, entry.name)
+                // SECURITY: Sanitize entry name to prevent path traversal
+                val sanitizedName = InputValidator.sanitizeFilename(entry.name)
+                val newFile = File(outputDir, sanitizedName)
+
+                // SECURITY: Double-check path is within output directory (Zip Slip prevention)
+                if (!InputValidator.isPathWithinDirectory(outputDir, newFile)) {
+                    throw SecurityException("Path traversal detected in ZIP archive: ${entry.name}")
+                }
 
                 if (entry.isDirectory) {
                     newFile.mkdirs()
