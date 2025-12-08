@@ -1,6 +1,8 @@
 package com.glinet.configurator.presentation.ui.settings
 
 import androidx.lifecycle.ViewModel
+import com.glinet.configurator.core.config.ConfigurationHolder
+import com.glinet.configurator.core.config.RouterConfiguration
 import com.glinet.configurator.core.util.RouterMacOui
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,7 +15,9 @@ import javax.inject.Inject
  * ViewModel for Configuration Settings screen.
  */
 @HiltViewModel
-class ConfigurationSettingsViewModel @Inject constructor() : ViewModel() {
+class ConfigurationSettingsViewModel @Inject constructor(
+    private val configurationHolder: ConfigurationHolder
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ConfigurationSettingsState())
     val uiState: StateFlow<ConfigurationSettingsState> = _uiState.asStateFlow()
@@ -49,6 +53,60 @@ class ConfigurationSettingsViewModel @Inject constructor() : ViewModel() {
 
     fun toggleHideSSID() {
         _uiState.update { it.copy(hideSSID = !it.hideSSID) }
+    }
+
+    /**
+     * Generate a secure random password for WiFi
+     */
+    fun generatePassword() {
+        val password = generateSecurePassword()
+        _uiState.update { it.copy(ssidPassword = password, passwordError = null) }
+    }
+
+    /**
+     * Generate a random SSID name
+     */
+    fun generateRandomSsid() {
+        val ssid = generateRandomSsidName()
+        _uiState.update { it.copy(ssidName = ssid, ssidError = null) }
+    }
+
+    private fun generateSecurePassword(length: Int = 16): String {
+        val lowercase = "abcdefghijkmnopqrstuvwxyz"  // Removed l for readability
+        val uppercase = "ABCDEFGHJKLMNPQRSTUVWXYZ"   // Removed I, O for readability
+        val digits = "23456789"                       // Removed 0, 1 for readability
+        val special = "!@#$%^&*"
+        val allChars = lowercase + uppercase + digits + special
+
+        // Ensure at least one of each type
+        val password = StringBuilder()
+        password.append(lowercase.random())
+        password.append(uppercase.random())
+        password.append(digits.random())
+        password.append(special.random())
+
+        // Fill the rest randomly
+        repeat(length - 4) {
+            password.append(allChars.random())
+        }
+
+        // Shuffle the password
+        return password.toString().toList().shuffled().joinToString("")
+    }
+
+    private fun generateRandomSsidName(): String {
+        val adjectives = listOf(
+            "Swift", "Silent", "Shadow", "Stealth", "Secure", "Private",
+            "Hidden", "Ghost", "Phantom", "Covert", "Dark", "Night",
+            "Storm", "Thunder", "Lightning", "Frost", "Iron", "Steel"
+        )
+        val nouns = listOf(
+            "Router", "Network", "Link", "Node", "Hub", "Gate",
+            "Shield", "Guard", "Vault", "Fortress", "Tower", "Base",
+            "Wolf", "Hawk", "Eagle", "Falcon", "Raven", "Fox"
+        )
+        val number = (10..99).random()
+        return "${adjectives.random()}${nouns.random()}$number"
     }
 
     // DNS Settings
@@ -115,6 +173,27 @@ class ConfigurationSettingsViewModel @Inject constructor() : ViewModel() {
             else -> null
         }
         _uiState.update { it.copy(hostname = hostname, hostnameError = error) }
+    }
+
+    /**
+     * Generate a random hostname
+     */
+    fun generateRandomHostname() {
+        val hostname = generateHostname()
+        _uiState.update { it.copy(hostname = hostname, hostnameError = null) }
+    }
+
+    private fun generateHostname(): String {
+        val prefixes = listOf(
+            "router", "gateway", "ap", "node", "host", "device",
+            "box", "hub", "core", "edge", "relay", "proxy"
+        )
+        val suffixes = listOf(
+            "alpha", "beta", "delta", "gamma", "omega", "sigma",
+            "prime", "main", "home", "office", "mobile", "travel"
+        )
+        val number = (100..999).random()
+        return "${prefixes.random()}-${suffixes.random()}-$number"
     }
 
     // Firewall Settings
@@ -223,10 +302,45 @@ class ConfigurationSettingsViewModel @Inject constructor() : ViewModel() {
     }
 
     /**
-     * Build configuration parameters for orchestration
+     * Build configuration parameters for orchestration and save to holder
      */
     fun buildConfigurationParams(): Map<String, Any> {
         val state = _uiState.value
+
+        // Create the RouterConfiguration and save to holder
+        val config = RouterConfiguration(
+            ssidEnabled = state.ssidEnabled,
+            ssidName = state.ssidName,
+            ssidPassword = state.ssidPassword,
+            hideSSID = state.hideSSID,
+            dnsEnabled = state.dnsEnabled,
+            primaryDns = state.effectivePrimaryDns,
+            secondaryDns = state.effectiveSecondaryDns,
+            macRandomizationEnabled = state.macRandomizationEnabled,
+            wanMac = state.generatedMac,
+            wirelessMacEnabled = state.wirelessMacEnabled,
+            wirelessMac = state.wirelessMac,
+            hostnameEnabled = state.hostnameEnabled,
+            hostname = state.hostname,
+            disableIpv6 = state.disableIpv6,
+            installLuci = state.installLuci,
+            blockInboundWan = state.blockInboundWan,
+            removeCloudPackage = state.removeCloudPackage,
+            removeDdnsPackage = state.removeDdnsPackage,
+            removeMqttPackage = state.removeMqttPackage,
+            vpnProtocol = state.vpnProtocol.name,
+            vpnConfigPath = state.vpnConfigPath,
+            vpnKillSwitch = state.vpnKillSwitch,
+            installBlueMerle = state.installBlueMerle,
+            changeImei = state.changeImei,
+            newImei = state.newImei,
+            upgradeFirmware = state.upgradeFirmware,
+            firmwareUrl = state.firmwareUrl
+        )
+
+        configurationHolder.setConfiguration(config)
+
+        // Return map for backward compatibility
         return mapOf(
             "ssidEnabled" to state.ssidEnabled,
             "ssidName" to state.ssidName,

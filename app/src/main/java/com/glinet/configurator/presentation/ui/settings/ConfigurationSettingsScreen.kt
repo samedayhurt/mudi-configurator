@@ -121,27 +121,61 @@ fun ConfigurationSettingsScreen(
                 enabled = uiState.ssidEnabled,
                 onToggle = viewModel::toggleSsidEnabled
             ) {
-                OutlinedTextField(
-                    value = uiState.ssidName,
-                    onValueChange = viewModel::updateSsidName,
-                    label = { Text("Network Name (SSID)") },
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    isError = uiState.ssidError != null,
-                    supportingText = uiState.ssidError?.let { { Text(it) } },
-                    enabled = uiState.ssidEnabled
-                )
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    OutlinedTextField(
+                        value = uiState.ssidName,
+                        onValueChange = viewModel::updateSsidName,
+                        label = { Text("Network Name (SSID)") },
+                        modifier = Modifier.weight(1f),
+                        isError = uiState.ssidError != null,
+                        supportingText = uiState.ssidError?.let { { Text(it) } },
+                        enabled = uiState.ssidEnabled,
+                        singleLine = true
+                    )
+                    IconButton(
+                        onClick = viewModel::generateRandomSsid,
+                        enabled = uiState.ssidEnabled,
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Generate SSID"
+                        )
+                    }
+                }
 
-                OutlinedTextField(
-                    value = uiState.ssidPassword,
-                    onValueChange = viewModel::updateSsidPassword,
-                    label = { Text("WiFi Password") },
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    visualTransformation = PasswordVisualTransformation(),
-                    isError = uiState.passwordError != null,
-                    supportingText = uiState.passwordError?.let { { Text(it) } }
-                        ?: { Text("Minimum 8 characters") },
-                    enabled = uiState.ssidEnabled
-                )
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    OutlinedTextField(
+                        value = uiState.ssidPassword,
+                        onValueChange = viewModel::updateSsidPassword,
+                        label = { Text("WiFi Password") },
+                        modifier = Modifier.weight(1f),
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = uiState.passwordError != null,
+                        supportingText = uiState.passwordError?.let { { Text(it) } }
+                            ?: { Text("Minimum 8 characters") },
+                        enabled = uiState.ssidEnabled,
+                        singleLine = true
+                    )
+                    IconButton(
+                        onClick = viewModel::generatePassword,
+                        enabled = uiState.ssidEnabled,
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Generate Password"
+                        )
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -273,15 +307,32 @@ fun ConfigurationSettingsScreen(
                 enabled = uiState.hostnameEnabled,
                 onToggle = viewModel::toggleHostnameEnabled
             ) {
-                OutlinedTextField(
-                    value = uiState.hostname,
-                    onValueChange = viewModel::updateHostname,
-                    label = { Text("Router Hostname") },
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    isError = uiState.hostnameError != null,
-                    supportingText = uiState.hostnameError?.let { { Text(it) } },
-                    enabled = uiState.hostnameEnabled
-                )
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    OutlinedTextField(
+                        value = uiState.hostname,
+                        onValueChange = viewModel::updateHostname,
+                        label = { Text("Router Hostname") },
+                        modifier = Modifier.weight(1f),
+                        isError = uiState.hostnameError != null,
+                        supportingText = uiState.hostnameError?.let { { Text(it) } },
+                        enabled = uiState.hostnameEnabled,
+                        singleLine = true
+                    )
+                    IconButton(
+                        onClick = viewModel::generateRandomHostname,
+                        enabled = uiState.hostnameEnabled,
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Generate Hostname"
+                        )
+                    }
+                }
             }
 
             // Firewall Section

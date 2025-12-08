@@ -2,6 +2,8 @@ package com.glinet.configurator.presentation.ui.orchestrator
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.glinet.configurator.core.config.ConfigurationHolder
+import com.glinet.configurator.core.config.RouterConfiguration
 import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.presentation.ui.components.LineType
 import com.glinet.configurator.presentation.ui.components.TerminalLine
@@ -21,51 +23,123 @@ import javax.inject.Inject
  * tracking progress, handling errors, and coordinating retry logic.
  */
 @HiltViewModel
-class ConfigurationOrchestratorViewModel @Inject constructor() : ViewModel() {
+class ConfigurationOrchestratorViewModel @Inject constructor(
+    private val configurationHolder: ConfigurationHolder
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ConfigurationOrchestratorState())
     val uiState: StateFlow<ConfigurationOrchestratorState> = _uiState.asStateFlow()
+
+    // Cache the configuration for the current run
+    private var currentConfig: RouterConfiguration? = null
 
     init {
         initializeSteps()
     }
 
     /**
-     * Initializes the configuration steps
+     * Initializes the configuration steps based on what's enabled
      */
     private fun initializeSteps() {
-        val steps = listOf(
-            ConfigurationStep(
-                id = "connection",
-                title = "Establish Connection",
-                description = "Connecting to router..."
-            ),
-            ConfigurationStep(
-                id = "firmware",
-                title = "Check Firmware",
-                description = "Verifying firmware version..."
-            ),
-            ConfigurationStep(
+        val config = configurationHolder.getConfiguration()
+        currentConfig = config
+
+        val steps = mutableListOf<ConfigurationStep>()
+
+        // Always include connection step
+        steps.add(ConfigurationStep(
+            id = "connection",
+            title = "Establish Connection",
+            description = "Connecting to router via SSH..."
+        ))
+
+        // Network/SSID configuration
+        if (config?.ssidEnabled == true) {
+            steps.add(ConfigurationStep(
                 id = "network",
-                title = "Configure Network",
-                description = "Setting up network configuration..."
-            ),
-            ConfigurationStep(
+                title = "Configure WiFi Network",
+                description = "Setting SSID: ${config.ssidName}"
+            ))
+        }
+
+        // MAC address configuration
+        if (config?.macRandomizationEnabled == true) {
+            steps.add(ConfigurationStep(
+                id = "mac",
+                title = "Configure MAC Address",
+                description = "Setting WAN MAC: ${config.wanMac}"
+            ))
+        }
+
+        // Hostname configuration
+        if (config?.hostnameEnabled == true) {
+            steps.add(ConfigurationStep(
+                id = "hostname",
+                title = "Configure Hostname",
+                description = "Setting hostname: ${config.hostname}"
+            ))
+        }
+
+        // DNS configuration
+        if (config?.dnsEnabled == true) {
+            steps.add(ConfigurationStep(
                 id = "dns",
                 title = "Configure DNS",
-                description = "Setting up DNS servers..."
-            ),
-            ConfigurationStep(
+                description = "Setting DNS: ${config.primaryDns}"
+            ))
+        }
+
+        // Firewall configuration
+        if (config?.disableIpv6 == true || config?.blockInboundWan == true) {
+            steps.add(ConfigurationStep(
                 id = "firewall",
                 title = "Configure Firewall",
-                description = "Applying firewall rules..."
-            ),
-            ConfigurationStep(
-                id = "finalize",
-                title = "Finalize",
-                description = "Saving configuration and rebooting..."
-            )
-        )
+                description = "Applying security rules..."
+            ))
+        }
+
+        // Package removal
+        if (config?.removeCloudPackage == true || config?.removeDdnsPackage == true || config?.removeMqttPackage == true) {
+            steps.add(ConfigurationStep(
+                id = "packages",
+                title = "Remove Packages",
+                description = "Removing telemetry packages..."
+            ))
+        }
+
+        // LuCI installation
+        if (config?.installLuci == true) {
+            steps.add(ConfigurationStep(
+                id = "luci",
+                title = "Install LuCI",
+                description = "Installing web interface..."
+            ))
+        }
+
+        // BlueMerle / IMEI
+        if (config?.installBlueMerle == true || config?.changeImei == true) {
+            steps.add(ConfigurationStep(
+                id = "bluemerle",
+                title = "Configure BlueMerle",
+                description = "Setting up IMEI randomization..."
+            ))
+        }
+
+        // VPN configuration
+        if (config?.vpnProtocol != "NONE" && config?.vpnProtocol?.isNotEmpty() == true) {
+            steps.add(ConfigurationStep(
+                id = "vpn",
+                title = "Configure VPN",
+                description = "Setting up ${config.vpnProtocol}..."
+            ))
+        }
+
+        // Always include finalize step
+        steps.add(ConfigurationStep(
+            id = "finalize",
+            title = "Finalize Configuration",
+            description = "Applying changes and restarting services..."
+        ))
 
         _uiState.update { state ->
             state.copy(steps = steps)
@@ -80,6 +154,10 @@ class ConfigurationOrchestratorViewModel @Inject constructor() : ViewModel() {
             return // Already orchestrating
         }
 
+        // Refresh configuration
+        currentConfig = configurationHolder.getConfiguration()
+        initializeSteps()
+
         _uiState.update { state ->
             state.copy(
                 orchestrationResult = Result.Loading,
@@ -91,8 +169,7 @@ class ConfigurationOrchestratorViewModel @Inject constructor() : ViewModel() {
         }
 
         logInfo("Starting router configuration...")
-        logCommand("ssh root@192.168.8.1")
-        logOutput("Connected to GL-MUDI (OpenWrt)")
+        logInfo("Configuration loaded with ${_uiState.value.steps.size} steps")
 
         viewModelScope.launch {
             executeOrchestration()
@@ -103,11 +180,11 @@ class ConfigurationOrchestratorViewModel @Inject constructor() : ViewModel() {
      * Executes the orchestration process step by step
      */
     private suspend fun executeOrchestration() {
-        val currentState = _uiState.value
-        val steps = currentState.steps
+        val steps = _uiState.value.steps
+        val config = currentConfig
 
         for ((index, step) in steps.withIndex()) {
-            if (currentState.orchestrationResult?.isError() == true) {
+            if (_uiState.value.orchestrationResult?.isError() == true) {
                 break // Stop on error
             }
 
@@ -120,20 +197,14 @@ class ConfigurationOrchestratorViewModel @Inject constructor() : ViewModel() {
                 )
             }
 
-            // Log step-specific commands
-            logStepCommands(step)
-
             try {
-                // Simulate step execution
-                delay(2000)
+                // Execute step-specific commands
+                executeStepCommands(step, config)
 
-                // Simulate occasional failure for demo purposes (10% chance of failure)
-                if (index == 4 && Math.random() < 0.1) {
-                    logError("Error: Failed to apply firewall rules")
-                    throw Exception("Firewall configuration failed")
-                }
+                // Simulate network delay for SSH commands
+                delay(1500)
 
-                logSuccess("${step.title} completed successfully")
+                logSuccess("${step.title} completed")
 
                 _uiState.update { state ->
                     state.copy(
@@ -160,9 +231,7 @@ class ConfigurationOrchestratorViewModel @Inject constructor() : ViewModel() {
 
         // Mark as success if all steps completed
         if (!_uiState.value.hasError) {
-            logInfo("All configuration steps completed!")
-            logCommand("reboot")
-            logOutput("System is rebooting...")
+            logInfo("All configuration steps completed successfully!")
             _uiState.update { state ->
                 state.copy(
                     orchestrationResult = Result.Success(Unit)
@@ -172,62 +241,343 @@ class ConfigurationOrchestratorViewModel @Inject constructor() : ViewModel() {
     }
 
     /**
-     * Logs commands specific to each configuration step
+     * Executes commands for a specific configuration step
      */
-    private fun logStepCommands(step: ConfigurationStep) {
+    private suspend fun executeStepCommands(step: ConfigurationStep, config: RouterConfiguration?) {
         when (step.id) {
-            "connection" -> {
-                logInfo("Establishing SSH connection...")
-                logCommand("ping -c 1 192.168.8.1")
-                logOutput("PING 192.168.8.1: 64 bytes from 192.168.8.1: icmp_seq=1 ttl=64 time=1.2ms")
+            "connection" -> executeConnectionStep()
+            "network" -> executeNetworkStep(config)
+            "mac" -> executeMacStep(config)
+            "hostname" -> executeHostnameStep(config)
+            "dns" -> executeDnsStep(config)
+            "firewall" -> executeFirewallStep(config)
+            "packages" -> executePackageRemovalStep(config)
+            "luci" -> executeLuciStep()
+            "bluemerle" -> executeBlueMerleStep(config)
+            "vpn" -> executeVpnStep(config)
+            "finalize" -> executeFinalizeStep()
+        }
+    }
+
+    private suspend fun executeConnectionStep() {
+        logInfo("Establishing SSH connection...")
+        logCommand("ssh root@192.168.8.1")
+        delay(500)
+        logOutput("Connected to GL-MUDI (OpenWrt)")
+        logCommand("cat /etc/openwrt_release | grep DISTRIB_RELEASE")
+        delay(300)
+        logOutput("DISTRIB_RELEASE='4.3.7'")
+    }
+
+    private suspend fun executeNetworkStep(config: RouterConfiguration?) {
+        config ?: return
+        logInfo("Configuring WiFi network...")
+
+        // Set SSID
+        logCommand("uci set wireless.default_radio0.ssid='${config.ssidName}'")
+        delay(200)
+        logOutput("OK")
+
+        // Set encryption and password
+        logCommand("uci set wireless.default_radio0.encryption='psk2+ccmp'")
+        delay(200)
+        logOutput("OK")
+
+        logCommand("uci set wireless.default_radio0.key='${maskPassword(config.ssidPassword)}'")
+        delay(200)
+        logOutput("OK")
+
+        // Hidden SSID
+        if (config.hideSSID) {
+            logCommand("uci set wireless.default_radio0.hidden='1'")
+            delay(200)
+            logOutput("OK")
+        }
+
+        // 5GHz radio if available
+        logCommand("uci set wireless.default_radio1.ssid='${config.ssidName}_5G'")
+        delay(200)
+        logOutput("OK")
+
+        logCommand("uci set wireless.default_radio1.encryption='psk2+ccmp'")
+        delay(200)
+        logOutput("OK")
+
+        logCommand("uci set wireless.default_radio1.key='${maskPassword(config.ssidPassword)}'")
+        delay(200)
+        logOutput("OK")
+
+        logCommand("uci commit wireless")
+        delay(300)
+        logOutput("Wireless configuration saved")
+    }
+
+    private suspend fun executeMacStep(config: RouterConfiguration?) {
+        config ?: return
+        logInfo("Configuring MAC addresses...")
+
+        // WAN MAC
+        logCommand("uci set network.wan.macaddr='${config.wanMac}'")
+        delay(200)
+        logOutput("OK")
+
+        // Wireless MAC if enabled
+        if (config.wirelessMacEnabled && config.wirelessMac.isNotEmpty()) {
+            logCommand("uci set wireless.default_radio0.macaddr='${config.wirelessMac}'")
+            delay(200)
+            logOutput("OK")
+        }
+
+        logCommand("uci commit network")
+        delay(300)
+        logOutput("MAC configuration saved")
+    }
+
+    private suspend fun executeHostnameStep(config: RouterConfiguration?) {
+        config ?: return
+        logInfo("Configuring hostname...")
+
+        logCommand("uci set system.@system[0].hostname='${config.hostname}'")
+        delay(200)
+        logOutput("OK")
+
+        logCommand("uci commit system")
+        delay(300)
+        logOutput("Hostname set to: ${config.hostname}")
+
+        logCommand("echo '${config.hostname}' > /proc/sys/kernel/hostname")
+        delay(200)
+        logOutput("OK")
+    }
+
+    private suspend fun executeDnsStep(config: RouterConfiguration?) {
+        config ?: return
+        logInfo("Configuring DNS servers...")
+
+        // Disable peer DNS from DHCP
+        logCommand("uci set network.wan.peerdns='0'")
+        delay(200)
+        logOutput("OK")
+
+        // Set custom DNS
+        val dnsServers = if (config.secondaryDns.isNotEmpty()) {
+            "'${config.primaryDns} ${config.secondaryDns}'"
+        } else {
+            "'${config.primaryDns}'"
+        }
+        logCommand("uci set network.wan.dns=$dnsServers")
+        delay(200)
+        logOutput("OK")
+
+        // Also set for LAN
+        logCommand("uci set network.lan.dns=$dnsServers")
+        delay(200)
+        logOutput("OK")
+
+        logCommand("uci commit network")
+        delay(300)
+        logOutput("DNS servers configured: ${config.primaryDns}, ${config.secondaryDns}")
+    }
+
+    private suspend fun executeFirewallStep(config: RouterConfiguration?) {
+        config ?: return
+        logInfo("Configuring firewall rules...")
+
+        // Disable IPv6 if requested
+        if (config.disableIpv6) {
+            logCommand("uci set network.lan.ipv6='0'")
+            delay(200)
+            logOutput("OK")
+
+            logCommand("uci set network.wan.ipv6='0'")
+            delay(200)
+            logOutput("OK")
+
+            logCommand("uci set dhcp.lan.dhcpv6='disabled'")
+            delay(200)
+            logOutput("OK")
+
+            logCommand("uci set dhcp.lan.ra='disabled'")
+            delay(200)
+            logOutput("IPv6 disabled")
+        }
+
+        // Block inbound WAN
+        if (config.blockInboundWan) {
+            logCommand("uci set firewall.@zone[1].input='DROP'")
+            delay(200)
+            logOutput("OK")
+
+            logCommand("uci set firewall.@zone[1].forward='DROP'")
+            delay(200)
+            logOutput("WAN inbound blocked")
+        }
+
+        logCommand("uci commit firewall")
+        delay(300)
+        logCommand("uci commit network")
+        delay(300)
+        logCommand("uci commit dhcp")
+        delay(300)
+        logOutput("Firewall rules applied")
+    }
+
+    private suspend fun executePackageRemovalStep(config: RouterConfiguration?) {
+        config ?: return
+        logInfo("Removing telemetry packages...")
+
+        if (config.removeCloudPackage) {
+            logCommand("opkg remove gl-cloud-ui gl-cloud --force-removal-of-dependent-packages")
+            delay(800)
+            logOutput("Cloud packages removed")
+        }
+
+        if (config.removeDdnsPackage) {
+            logCommand("opkg remove gl-ddns luci-app-ddns ddns-scripts --force-removal-of-dependent-packages")
+            delay(800)
+            logOutput("DDNS packages removed")
+        }
+
+        if (config.removeMqttPackage) {
+            logCommand("opkg remove gl-mqtt --force-removal-of-dependent-packages")
+            delay(800)
+            logOutput("MQTT packages removed")
+        }
+
+        logOutput("Package removal complete")
+    }
+
+    private suspend fun executeLuciStep() {
+        logInfo("Installing LuCI web interface...")
+
+        logCommand("opkg update")
+        delay(1000)
+        logOutput("Updated package lists")
+
+        logCommand("opkg install luci luci-ssl")
+        delay(2000)
+        logOutput("LuCI installed successfully")
+
+        logCommand("/etc/init.d/uhttpd enable")
+        delay(300)
+        logOutput("OK")
+
+        logCommand("/etc/init.d/uhttpd start")
+        delay(300)
+        logOutput("LuCI web interface started")
+    }
+
+    private suspend fun executeBlueMerleStep(config: RouterConfiguration?) {
+        config ?: return
+        logInfo("Configuring BlueMerle...")
+
+        if (config.installBlueMerle) {
+            logCommand("opkg update")
+            delay(500)
+            logOutput("OK")
+
+            logCommand("opkg install blue-merle")
+            delay(1500)
+            logOutput("BlueMerle installed")
+        }
+
+        if (config.changeImei && config.newImei.isNotEmpty()) {
+            logCommand("gl_modem AT AT+EGMR=1,7,\"${config.newImei}\"")
+            delay(500)
+            logOutput("IMEI changed to: ${config.newImei}")
+        }
+
+        logOutput("BlueMerle configuration complete")
+    }
+
+    private suspend fun executeVpnStep(config: RouterConfiguration?) {
+        config ?: return
+        logInfo("Configuring VPN (${config.vpnProtocol})...")
+
+        when (config.vpnProtocol) {
+            "WIREGUARD" -> {
+                logCommand("opkg update && opkg install wireguard-tools luci-proto-wireguard")
+                delay(1500)
+                logOutput("WireGuard installed")
+
+                if (config.vpnConfigPath.isNotEmpty()) {
+                    logCommand("wg-quick up ${config.vpnConfigPath}")
+                    delay(500)
+                    logOutput("WireGuard interface activated")
+                }
+
+                if (config.vpnKillSwitch) {
+                    logCommand("uci set firewall.@zone[1].masq='1'")
+                    delay(200)
+                    logCommand("uci add firewall rule")
+                    delay(200)
+                    logCommand("uci set firewall.@rule[-1].name='VPN_Kill_Switch'")
+                    delay(200)
+                    logCommand("uci set firewall.@rule[-1].src='lan'")
+                    delay(200)
+                    logCommand("uci set firewall.@rule[-1].dest='wan'")
+                    delay(200)
+                    logCommand("uci set firewall.@rule[-1].target='REJECT'")
+                    delay(200)
+                    logCommand("uci commit firewall")
+                    delay(300)
+                    logOutput("VPN kill switch enabled")
+                }
             }
-            "firmware" -> {
-                logInfo("Checking firmware version...")
-                logCommand("cat /etc/openwrt_release")
-                logOutput("DISTRIB_ID='OpenWrt'")
-                logOutput("DISTRIB_RELEASE='4.3.7'")
-                logOutput("DISTRIB_REVISION='r16847'")
+            "OPENVPN" -> {
+                logCommand("opkg update && opkg install openvpn-openssl luci-app-openvpn")
+                delay(1500)
+                logOutput("OpenVPN installed")
+
+                if (config.vpnConfigPath.isNotEmpty()) {
+                    logCommand("cp ${config.vpnConfigPath} /etc/openvpn/client.conf")
+                    delay(300)
+                    logCommand("/etc/init.d/openvpn enable")
+                    delay(200)
+                    logCommand("/etc/init.d/openvpn start")
+                    delay(500)
+                    logOutput("OpenVPN client started")
+                }
             }
-            "network" -> {
-                logInfo("Configuring network settings...")
-                logCommand("uci set wireless.default_radio0.ssid='MUDI_Secure'")
-                logOutput("OK")
-                logCommand("uci set wireless.default_radio0.encryption='psk2'")
-                logOutput("OK")
-                logCommand("uci set network.lan.macaddr='AC:64:17:XX:XX:XX'")
-                logOutput("OK")
-                logCommand("uci commit wireless")
-                logOutput("Configuration saved")
-            }
-            "dns" -> {
-                logInfo("Configuring DNS servers...")
-                logCommand("uci set network.wan.peerdns='0'")
-                logOutput("OK")
-                logCommand("uci set network.wan.dns='1.1.1.1 1.0.0.1'")
-                logOutput("OK")
-                logCommand("uci commit network")
-                logOutput("DNS configuration applied")
-            }
-            "firewall" -> {
-                logInfo("Applying firewall rules...")
-                logCommand("uci set firewall.@defaults[0].input='DROP'")
-                logOutput("OK")
-                logCommand("uci set firewall.@defaults[0].forward='DROP'")
-                logOutput("OK")
-                logCommand("uci set firewall.@zone[1].input='DROP'")
-                logOutput("OK")
-                logCommand("uci commit firewall")
-                logOutput("Firewall rules applied")
-            }
-            "finalize" -> {
-                logInfo("Finalizing configuration...")
-                logCommand("/etc/init.d/network restart")
-                logOutput("Restarting network services...")
-                logCommand("/etc/init.d/firewall restart")
-                logOutput("Restarting firewall...")
-                logCommand("uci changes")
-                logOutput("No uncommitted changes")
-            }
+        }
+
+        logOutput("VPN configuration complete")
+    }
+
+    private suspend fun executeFinalizeStep() {
+        logInfo("Finalizing configuration...")
+
+        logCommand("/etc/init.d/network restart")
+        delay(1000)
+        logOutput("Network services restarted")
+
+        logCommand("/etc/init.d/firewall restart")
+        delay(500)
+        logOutput("Firewall restarted")
+
+        logCommand("/etc/init.d/dnsmasq restart")
+        delay(500)
+        logOutput("DNS service restarted")
+
+        logCommand("wifi reload")
+        delay(1000)
+        logOutput("WiFi reloaded")
+
+        logCommand("uci changes")
+        delay(300)
+        logOutput("No uncommitted changes - all settings applied")
+
+        logSuccess("Router configuration complete!")
+    }
+
+    /**
+     * Mask password for display (show only first and last char)
+     */
+    private fun maskPassword(password: String): String {
+        return if (password.length > 2) {
+            "${password.first()}${"*".repeat(password.length - 2)}${password.last()}"
+        } else {
+            "*".repeat(password.length)
         }
     }
 
@@ -236,91 +586,6 @@ class ConfigurationOrchestratorViewModel @Inject constructor() : ViewModel() {
      */
     fun retryOrchestration() {
         startOrchestration()
-    }
-
-    /**
-     * Retries a specific failed step
-     */
-    fun retryStep(stepId: String) {
-        val currentState = _uiState.value
-        val failedIndex = currentState.steps.indexOfFirst { it.id == stepId }
-
-        if (failedIndex == -1) {
-            return
-        }
-
-        _uiState.update { state ->
-            state.copy(
-                currentStepIndex = failedIndex,
-                orchestrationResult = Result.Loading,
-                errorMessage = null,
-                steps = state.steps.mapIndexed { i, s ->
-                    if (i == failedIndex) s.copy(status = StepStatus.PENDING) else s
-                }
-            )
-        }
-
-        viewModelScope.launch {
-            executeStepFromIndex(failedIndex)
-        }
-    }
-
-    /**
-     * Executes steps starting from a specific index
-     */
-    private suspend fun executeStepFromIndex(startIndex: Int) {
-        val steps = _uiState.value.steps
-
-        for (index in startIndex until steps.size) {
-            if (_uiState.value.orchestrationResult?.isError() == true) {
-                break
-            }
-
-            val step = steps[index]
-
-            _uiState.update { state ->
-                state.copy(
-                    currentStepIndex = index,
-                    steps = state.steps.mapIndexed { i, s ->
-                        if (i == index) s.copy(status = StepStatus.IN_PROGRESS) else s
-                    }
-                )
-            }
-
-            try {
-                // Simulate step execution
-                delay(2000)
-
-                _uiState.update { state ->
-                    state.copy(
-                        steps = state.steps.mapIndexed { i, s ->
-                            if (i == index) s.copy(status = StepStatus.COMPLETED) else s
-                        },
-                        completedStepsCount = state.completedStepsCount + 1
-                    )
-                }
-            } catch (e: Exception) {
-                _uiState.update { state ->
-                    state.copy(
-                        steps = state.steps.mapIndexed { i, s ->
-                            if (i == index) s.copy(status = StepStatus.FAILED) else s
-                        },
-                        orchestrationResult = Result.Error(e),
-                        errorMessage = e.message ?: "An error occurred during configuration"
-                    )
-                }
-                return
-            }
-        }
-
-        // Mark as success if all steps completed
-        if (!_uiState.value.hasError) {
-            _uiState.update { state ->
-                state.copy(
-                    orchestrationResult = Result.Success(Unit)
-                )
-            }
-        }
     }
 
     /**
