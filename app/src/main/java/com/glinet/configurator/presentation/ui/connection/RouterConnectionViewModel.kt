@@ -2,14 +2,16 @@ package com.glinet.configurator.presentation.ui.connection
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.glinet.configurator.core.connection.SshConnectionHolder
 import com.glinet.configurator.core.result.Result
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -19,7 +21,9 @@ import javax.inject.Inject
  * Handles input validation, connection attempts, and error states.
  */
 @HiltViewModel
-class RouterConnectionViewModel @Inject constructor() : ViewModel() {
+class RouterConnectionViewModel @Inject constructor(
+    private val sshConnectionHolder: SshConnectionHolder
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RouterConnectionState())
     val uiState: StateFlow<RouterConnectionState> = _uiState.asStateFlow()
@@ -72,12 +76,16 @@ class RouterConnectionViewModel @Inject constructor() : ViewModel() {
             )
         }
 
-        // Simulate connection attempt (in production, this would call a use case)
-        // For now, we'll simulate a successful connection after a delay
         viewModelScope.launch {
             try {
-                // Simulate network delay
-                delay(1500)
+                // Establish real SSH connection
+                withContext(Dispatchers.IO) {
+                    sshConnectionHolder.connect(
+                        host = currentState.ipAddress,
+                        password = currentState.password,
+                        port = 22
+                    )
+                }
 
                 _uiState.update { state ->
                     state.copy(

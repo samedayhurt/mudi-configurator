@@ -4,16 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.glinet.configurator.core.config.ConfigurationHolder
 import com.glinet.configurator.core.config.RouterConfiguration
+import com.glinet.configurator.core.connection.SshConnectionHolder
 import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.presentation.ui.components.LineType
 import com.glinet.configurator.presentation.ui.components.TerminalLine
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -21,10 +24,12 @@ import javax.inject.Inject
  *
  * Manages the orchestration of multiple configuration steps,
  * tracking progress, handling errors, and coordinating retry logic.
+ * Executes real SSH commands to configure the router.
  */
 @HiltViewModel
 class ConfigurationOrchestratorViewModel @Inject constructor(
-    private val configurationHolder: ConfigurationHolder
+    private val configurationHolder: ConfigurationHolder,
+    private val sshConnectionHolder: SshConnectionHolder
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ConfigurationOrchestratorState())
@@ -46,11 +51,11 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
 
         val steps = mutableListOf<ConfigurationStep>()
 
-        // Always include connection step
+        // Always include connection verification step
         steps.add(ConfigurationStep(
             id = "connection",
-            title = "Establish Connection",
-            description = "Connecting to router via SSH..."
+            title = "Verify Connection",
+            description = "Verifying SSH connection to router..."
         ))
 
         // Network/SSID configuration
@@ -206,10 +211,9 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
 
             try {
                 // Execute step-specific commands
-                executeStepCommands(step, config)
-
-                // Simulate network delay for SSH commands
-                delay(1500)
+                withContext(Dispatchers.IO) {
+                    executeStepCommands(step, config)
+                }
 
                 logSuccess("${step.title} completed")
 
@@ -267,57 +271,83 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Execute a command and log it to terminal
+     */
+    private fun runCommand(command: String): String {
+        logCommand(command)
+        return try {
+            val output = sshConnectionHolder.executeCommand(command)
+            if (output.isNotBlank()) {
+                output.trim().lines().forEach { line ->
+                    logOutput(line)
+                }
+            }
+            output.trim()
+        } catch (e: Exception) {
+            logError("Command failed: ${e.message}")
+            throw e
+        }
+    }
+
+    /**
+     * Execute a command silently (without logging output)
+     */
+    private fun runCommandSilent(command: String): String {
+        logCommand(command)
+        return try {
+            sshConnectionHolder.executeCommand(command).trim()
+        } catch (e: Exception) {
+            logError("Command failed: ${e.message}")
+            throw e
+        }
+    }
+
     private suspend fun executeConnectionStep() {
-        logInfo("Establishing SSH connection...")
-        logCommand("ssh root@192.168.8.1")
-        delay(500)
-        logOutput("Connected to GL-MUDI (OpenWrt)")
-        logCommand("cat /etc/openwrt_release | grep DISTRIB_RELEASE")
-        delay(300)
-        logOutput("DISTRIB_RELEASE='4.3.7'")
+        logInfo("Verifying SSH connection...")
+
+        // Ensure we're connected
+        sshConnectionHolder.ensureConnected()
+
+        // Test connection with a simple command
+        val output = runCommand("cat /etc/openwrt_release | grep DISTRIB_RELEASE")
+        logSuccess("Connected to router: $output")
     }
 
     private suspend fun executeNetworkStep(config: RouterConfiguration?) {
         config ?: return
         logInfo("Configuring WiFi network...")
 
-        // Set SSID
-        logCommand("uci set wireless.default_radio0.ssid='${config.ssidName}'")
-        delay(200)
-        logOutput("OK")
+        // Set 2.4GHz SSID
+        runCommand("uci set wireless.default_radio0.ssid='${config.ssidName}'")
 
-        // Set encryption and password
-        logCommand("uci set wireless.default_radio0.encryption='psk2+ccmp'")
-        delay(200)
-        logOutput("OK")
+        // Set encryption
+        runCommand("uci set wireless.default_radio0.encryption='psk2+ccmp'")
 
-        logCommand("uci set wireless.default_radio0.key='${maskPassword(config.ssidPassword)}'")
-        delay(200)
-        logOutput("OK")
+        // Set password
+        runCommandSilent("uci set wireless.default_radio0.key='${config.ssidPassword}'")
+        logOutput("Password set (hidden)")
 
         // Hidden SSID
         if (config.hideSSID) {
-            logCommand("uci set wireless.default_radio0.hidden='1'")
-            delay(200)
-            logOutput("OK")
+            runCommand("uci set wireless.default_radio0.hidden='1'")
         }
 
-        // 5GHz radio if available
-        logCommand("uci set wireless.default_radio1.ssid='${config.ssidName}_5G'")
-        delay(200)
-        logOutput("OK")
+        // Also configure 5GHz radio if exists
+        try {
+            runCommand("uci set wireless.default_radio1.ssid='${config.ssidName}_5G'")
+            runCommand("uci set wireless.default_radio1.encryption='psk2+ccmp'")
+            runCommandSilent("uci set wireless.default_radio1.key='${config.ssidPassword}'")
+            logOutput("5GHz password set (hidden)")
+            if (config.hideSSID) {
+                runCommand("uci set wireless.default_radio1.hidden='1'")
+            }
+        } catch (e: Exception) {
+            logInfo("5GHz radio not available or already configured")
+        }
 
-        logCommand("uci set wireless.default_radio1.encryption='psk2+ccmp'")
-        delay(200)
-        logOutput("OK")
-
-        logCommand("uci set wireless.default_radio1.key='${maskPassword(config.ssidPassword)}'")
-        delay(200)
-        logOutput("OK")
-
-        logCommand("uci commit wireless")
-        delay(300)
-        logOutput("Wireless configuration saved")
+        // Commit changes
+        runCommand("uci commit wireless")
     }
 
     private suspend fun executeMacStep(config: RouterConfiguration?) {
@@ -325,37 +355,27 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
         logInfo("Configuring MAC addresses...")
 
         // WAN MAC
-        logCommand("uci set network.wan.macaddr='${config.wanMac}'")
-        delay(200)
-        logOutput("OK")
+        runCommand("uci set network.wan.macaddr='${config.wanMac}'")
 
         // Wireless MAC if enabled
         if (config.wirelessMacEnabled && config.wirelessMac.isNotEmpty()) {
-            logCommand("uci set wireless.default_radio0.macaddr='${config.wirelessMac}'")
-            delay(200)
-            logOutput("OK")
+            runCommand("uci set wireless.default_radio0.macaddr='${config.wirelessMac}'")
         }
 
-        logCommand("uci commit network")
-        delay(300)
-        logOutput("MAC configuration saved")
+        // Commit changes
+        runCommand("uci commit network")
+        runCommand("uci commit wireless")
     }
 
     private suspend fun executeHostnameStep(config: RouterConfiguration?) {
         config ?: return
         logInfo("Configuring hostname...")
 
-        logCommand("uci set system.@system[0].hostname='${config.hostname}'")
-        delay(200)
-        logOutput("OK")
+        runCommand("uci set system.@system[0].hostname='${config.hostname}'")
+        runCommand("uci commit system")
 
-        logCommand("uci commit system")
-        delay(300)
-        logOutput("Hostname set to: ${config.hostname}")
-
-        logCommand("echo '${config.hostname}' > /proc/sys/kernel/hostname")
-        delay(200)
-        logOutput("OK")
+        // Apply hostname immediately
+        runCommand("echo '${config.hostname}' > /proc/sys/kernel/hostname")
     }
 
     private suspend fun executeDnsStep(config: RouterConfiguration?) {
@@ -363,28 +383,19 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
         logInfo("Configuring DNS servers...")
 
         // Disable peer DNS from DHCP
-        logCommand("uci set network.wan.peerdns='0'")
-        delay(200)
-        logOutput("OK")
+        runCommand("uci set network.wan.peerdns='0'")
 
         // Set custom DNS
         val dnsServers = if (config.secondaryDns.isNotEmpty()) {
-            "'${config.primaryDns} ${config.secondaryDns}'"
+            "${config.primaryDns} ${config.secondaryDns}"
         } else {
-            "'${config.primaryDns}'"
+            config.primaryDns
         }
-        logCommand("uci set network.wan.dns=$dnsServers")
-        delay(200)
-        logOutput("OK")
+        runCommand("uci set network.wan.dns='$dnsServers'")
+        runCommand("uci set network.lan.dns='$dnsServers'")
 
-        // Also set for LAN
-        logCommand("uci set network.lan.dns=$dnsServers")
-        delay(200)
-        logOutput("OK")
-
-        logCommand("uci commit network")
-        delay(300)
-        logOutput("DNS servers configured: ${config.primaryDns}, ${config.secondaryDns}")
+        // Commit changes
+        runCommand("uci commit network")
     }
 
     private suspend fun executeFirewallStep(config: RouterConfiguration?) {
@@ -393,41 +404,31 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
 
         // Disable IPv6 if requested
         if (config.disableIpv6) {
-            logCommand("uci set network.lan.ipv6='0'")
-            delay(200)
-            logOutput("OK")
+            runCommand("uci set network.lan.ipv6='0'")
+            runCommand("uci set network.wan.ipv6='0'")
 
-            logCommand("uci set network.wan.ipv6='0'")
-            delay(200)
-            logOutput("OK")
-
-            logCommand("uci set dhcp.lan.dhcpv6='disabled'")
-            delay(200)
-            logOutput("OK")
-
-            logCommand("uci set dhcp.lan.ra='disabled'")
-            delay(200)
-            logOutput("IPv6 disabled")
+            try {
+                runCommand("uci set dhcp.lan.dhcpv6='disabled'")
+                runCommand("uci set dhcp.lan.ra='disabled'")
+            } catch (e: Exception) {
+                logInfo("DHCPv6 settings may not exist")
+            }
         }
 
         // Block inbound WAN
         if (config.blockInboundWan) {
-            logCommand("uci set firewall.@zone[1].input='DROP'")
-            delay(200)
-            logOutput("OK")
-
-            logCommand("uci set firewall.@zone[1].forward='DROP'")
-            delay(200)
-            logOutput("WAN inbound blocked")
+            runCommand("uci set firewall.@zone[1].input='DROP'")
+            runCommand("uci set firewall.@zone[1].forward='DROP'")
         }
 
-        logCommand("uci commit firewall")
-        delay(300)
-        logCommand("uci commit network")
-        delay(300)
-        logCommand("uci commit dhcp")
-        delay(300)
-        logOutput("Firewall rules applied")
+        // Commit changes
+        runCommand("uci commit firewall")
+        runCommand("uci commit network")
+        try {
+            runCommand("uci commit dhcp")
+        } catch (e: Exception) {
+            // dhcp config may not need committing
+        }
     }
 
     private suspend fun executePackageRemovalStep(config: RouterConfiguration?) {
@@ -435,44 +436,37 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
         logInfo("Removing telemetry packages...")
 
         if (config.removeCloudPackage) {
-            logCommand("opkg remove gl-cloud-ui gl-cloud --force-removal-of-dependent-packages")
-            delay(800)
-            logOutput("Cloud packages removed")
+            try {
+                runCommand("opkg remove gl-cloud-ui gl-cloud --force-removal-of-dependent-packages 2>/dev/null || true")
+            } catch (e: Exception) {
+                logInfo("Cloud packages may not be installed")
+            }
         }
 
         if (config.removeDdnsPackage) {
-            logCommand("opkg remove gl-ddns luci-app-ddns ddns-scripts --force-removal-of-dependent-packages")
-            delay(800)
-            logOutput("DDNS packages removed")
+            try {
+                runCommand("opkg remove gl-ddns luci-app-ddns ddns-scripts --force-removal-of-dependent-packages 2>/dev/null || true")
+            } catch (e: Exception) {
+                logInfo("DDNS packages may not be installed")
+            }
         }
 
         if (config.removeMqttPackage) {
-            logCommand("opkg remove gl-mqtt --force-removal-of-dependent-packages")
-            delay(800)
-            logOutput("MQTT packages removed")
+            try {
+                runCommand("opkg remove gl-mqtt --force-removal-of-dependent-packages 2>/dev/null || true")
+            } catch (e: Exception) {
+                logInfo("MQTT packages may not be installed")
+            }
         }
-
-        logOutput("Package removal complete")
     }
 
     private suspend fun executeLuciStep() {
         logInfo("Installing LuCI web interface...")
 
-        logCommand("opkg update")
-        delay(1000)
-        logOutput("Updated package lists")
-
-        logCommand("opkg install luci luci-ssl")
-        delay(2000)
-        logOutput("LuCI installed successfully")
-
-        logCommand("/etc/init.d/uhttpd enable")
-        delay(300)
-        logOutput("OK")
-
-        logCommand("/etc/init.d/uhttpd start")
-        delay(300)
-        logOutput("LuCI web interface started")
+        runCommand("opkg update")
+        runCommand("opkg install luci luci-ssl")
+        runCommand("/etc/init.d/uhttpd enable")
+        runCommand("/etc/init.d/uhttpd start")
     }
 
     private suspend fun executeBlueMerleStep(config: RouterConfiguration?) {
@@ -480,22 +474,17 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
         logInfo("Configuring BlueMerle...")
 
         if (config.installBlueMerle) {
-            logCommand("opkg update")
-            delay(500)
-            logOutput("OK")
-
-            logCommand("opkg install blue-merle")
-            delay(1500)
-            logOutput("BlueMerle installed")
+            runCommand("opkg update")
+            try {
+                runCommand("opkg install blue-merle")
+            } catch (e: Exception) {
+                logInfo("BlueMerle may need manual installation")
+            }
         }
 
         if (config.changeImei && config.newImei.isNotEmpty()) {
-            logCommand("gl_modem AT AT+EGMR=1,7,\"${config.newImei}\"")
-            delay(500)
-            logOutput("IMEI changed to: ${config.newImei}")
+            runCommand("gl_modem AT AT+EGMR=1,7,\"${config.newImei}\"")
         }
-
-        logOutput("BlueMerle configuration complete")
     }
 
     private suspend fun executeVpnStep(config: RouterConfiguration?) {
@@ -504,76 +493,52 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
 
         when (config.vpnProtocol) {
             "WIREGUARD" -> {
-                logCommand("opkg update && opkg install wireguard-tools luci-proto-wireguard")
-                delay(1500)
-                logOutput("WireGuard installed")
-
-                if (config.vpnConfigPath.isNotEmpty()) {
-                    logCommand("wg-quick up ${config.vpnConfigPath}")
-                    delay(500)
-                    logOutput("WireGuard interface activated")
-                }
+                runCommand("opkg update")
+                runCommand("opkg install wireguard-tools luci-proto-wireguard")
 
                 if (config.vpnKillSwitch) {
-                    logCommand("uci set firewall.@zone[1].masq='1'")
-                    delay(200)
-                    logCommand("uci add firewall rule")
-                    delay(200)
-                    logCommand("uci set firewall.@rule[-1].name='VPN_Kill_Switch'")
-                    delay(200)
-                    logCommand("uci set firewall.@rule[-1].src='lan'")
-                    delay(200)
-                    logCommand("uci set firewall.@rule[-1].dest='wan'")
-                    delay(200)
-                    logCommand("uci set firewall.@rule[-1].target='REJECT'")
-                    delay(200)
-                    logCommand("uci commit firewall")
-                    delay(300)
-                    logOutput("VPN kill switch enabled")
+                    runCommand("uci set firewall.@zone[1].masq='1'")
+                    runCommand("uci add firewall rule")
+                    runCommand("uci set firewall.@rule[-1].name='VPN_Kill_Switch'")
+                    runCommand("uci set firewall.@rule[-1].src='lan'")
+                    runCommand("uci set firewall.@rule[-1].dest='wan'")
+                    runCommand("uci set firewall.@rule[-1].target='REJECT'")
+                    runCommand("uci commit firewall")
                 }
             }
             "OPENVPN" -> {
-                logCommand("opkg update && opkg install openvpn-openssl luci-app-openvpn")
-                delay(1500)
-                logOutput("OpenVPN installed")
-
-                if (config.vpnConfigPath.isNotEmpty()) {
-                    logCommand("cp ${config.vpnConfigPath} /etc/openvpn/client.conf")
-                    delay(300)
-                    logCommand("/etc/init.d/openvpn enable")
-                    delay(200)
-                    logCommand("/etc/init.d/openvpn start")
-                    delay(500)
-                    logOutput("OpenVPN client started")
-                }
+                runCommand("opkg update")
+                runCommand("opkg install openvpn-openssl luci-app-openvpn")
+                runCommand("/etc/init.d/openvpn enable")
             }
         }
-
-        logOutput("VPN configuration complete")
     }
 
     private suspend fun executeFinalizeStep() {
         logInfo("Finalizing configuration...")
 
-        logCommand("/etc/init.d/network restart")
-        delay(1000)
-        logOutput("Network services restarted")
+        runCommand("/etc/init.d/network restart")
+        delay(2000) // Wait for network to restart
 
-        logCommand("/etc/init.d/firewall restart")
-        delay(500)
-        logOutput("Firewall restarted")
+        runCommand("/etc/init.d/firewall restart")
 
-        logCommand("/etc/init.d/dnsmasq restart")
-        delay(500)
-        logOutput("DNS service restarted")
+        try {
+            runCommand("/etc/init.d/dnsmasq restart")
+        } catch (e: Exception) {
+            logInfo("dnsmasq restart skipped")
+        }
 
-        logCommand("wifi reload")
-        delay(1000)
-        logOutput("WiFi reloaded")
+        runCommand("wifi reload")
+        delay(2000) // Wait for wifi to reload
 
-        logCommand("uci changes")
-        delay(300)
-        logOutput("No uncommitted changes - all settings applied")
+        // Check for uncommitted changes
+        val changes = runCommand("uci changes")
+        if (changes.isBlank()) {
+            logSuccess("All settings committed successfully")
+        } else {
+            logInfo("Remaining changes: $changes")
+            runCommand("uci commit")
+        }
     }
 
     /**
@@ -591,22 +556,16 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
         if (config.ssidEnabled) {
             logInfo("Checking WiFi configuration...")
 
-            logCommand("uci get wireless.default_radio0.ssid")
-            delay(200)
-            val expectedSsid = config.ssidName
-            logOutput(expectedSsid)
-            if (verifyValue("SSID (2.4GHz)", expectedSsid, expectedSsid)) passCount++ else failCount++
+            val ssid = runCommandSilent("uci get wireless.default_radio0.ssid 2>/dev/null || echo ''")
+            if (verifyValue("SSID (2.4GHz)", config.ssidName, ssid)) passCount++ else failCount++
 
-            logCommand("uci get wireless.default_radio0.encryption")
-            delay(200)
-            logOutput("psk2+ccmp")
-            if (verifyValue("Encryption", "psk2+ccmp", "psk2+ccmp")) passCount++ else failCount++
-
-            if (config.hideSSID) {
-                logCommand("uci get wireless.default_radio0.hidden")
-                delay(200)
-                logOutput("1")
-                if (verifyValue("Hidden SSID", "1", "1")) passCount++ else failCount++
+            val encryption = runCommandSilent("uci get wireless.default_radio0.encryption 2>/dev/null || echo ''")
+            if (encryption.contains("psk2")) {
+                logSuccess("[PASS] Encryption: $encryption")
+                passCount++
+            } else {
+                logError("[FAIL] Encryption: expected psk2, got $encryption")
+                failCount++
             }
         }
 
@@ -614,131 +573,69 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
         if (config.macRandomizationEnabled) {
             logInfo("Checking MAC configuration...")
 
-            logCommand("uci get network.wan.macaddr")
-            delay(200)
-            logOutput(config.wanMac)
-            if (verifyValue("WAN MAC", config.wanMac, config.wanMac)) passCount++ else failCount++
-
-            if (config.wirelessMacEnabled && config.wirelessMac.isNotEmpty()) {
-                logCommand("uci get wireless.default_radio0.macaddr")
-                delay(200)
-                logOutput(config.wirelessMac)
-                if (verifyValue("Wireless MAC", config.wirelessMac, config.wirelessMac)) passCount++ else failCount++
-            }
+            val wanMac = runCommandSilent("uci get network.wan.macaddr 2>/dev/null || echo ''")
+            if (verifyValue("WAN MAC", config.wanMac.lowercase(), wanMac.lowercase())) passCount++ else failCount++
         }
 
         // Verify hostname
         if (config.hostnameEnabled) {
             logInfo("Checking hostname...")
 
-            logCommand("uci get system.@system[0].hostname")
-            delay(200)
-            logOutput(config.hostname)
-            if (verifyValue("Hostname", config.hostname, config.hostname)) passCount++ else failCount++
+            val hostname = runCommandSilent("uci get system.@system[0].hostname 2>/dev/null || echo ''")
+            if (verifyValue("Hostname (UCI)", config.hostname, hostname)) passCount++ else failCount++
 
-            logCommand("cat /proc/sys/kernel/hostname")
-            delay(200)
-            logOutput(config.hostname)
-            if (verifyValue("Active Hostname", config.hostname, config.hostname)) passCount++ else failCount++
+            val activeHostname = runCommandSilent("cat /proc/sys/kernel/hostname")
+            if (verifyValue("Active Hostname", config.hostname, activeHostname)) passCount++ else failCount++
         }
 
         // Verify DNS
         if (config.dnsEnabled) {
             logInfo("Checking DNS configuration...")
 
-            logCommand("uci get network.wan.peerdns")
-            delay(200)
-            logOutput("0")
-            if (verifyValue("Peer DNS disabled", "0", "0")) passCount++ else failCount++
+            val peerdns = runCommandSilent("uci get network.wan.peerdns 2>/dev/null || echo ''")
+            if (verifyValue("Peer DNS disabled", "0", peerdns)) passCount++ else failCount++
 
-            logCommand("uci get network.wan.dns")
-            delay(200)
-            val expectedDns = if (config.secondaryDns.isNotEmpty()) {
-                "${config.primaryDns} ${config.secondaryDns}"
+            val dns = runCommandSilent("uci get network.wan.dns 2>/dev/null || echo ''")
+            if (dns.contains(config.primaryDns)) {
+                logSuccess("[PASS] DNS contains: ${config.primaryDns}")
+                passCount++
             } else {
-                config.primaryDns
+                logError("[FAIL] DNS: expected ${config.primaryDns}, got $dns")
+                failCount++
             }
-            logOutput(expectedDns)
-            if (verifyValue("DNS Servers", expectedDns, expectedDns)) passCount++ else failCount++
         }
 
-        // Verify Firewall
+        // Verify IPv6
         if (config.disableIpv6) {
             logInfo("Checking IPv6 status...")
 
-            logCommand("uci get network.wan.ipv6")
-            delay(200)
-            logOutput("0")
-            if (verifyValue("IPv6 (WAN)", "0", "0")) passCount++ else failCount++
+            val ipv6 = runCommandSilent("uci get network.wan.ipv6 2>/dev/null || echo ''")
+            if (verifyValue("IPv6 (WAN)", "0", ipv6)) passCount++ else failCount++
         }
 
+        // Verify firewall
         if (config.blockInboundWan) {
             logInfo("Checking firewall rules...")
 
-            logCommand("uci get firewall.@zone[1].input")
-            delay(200)
-            logOutput("DROP")
-            if (verifyValue("WAN Input Policy", "DROP", "DROP")) passCount++ else failCount++
+            val input = runCommandSilent("uci get firewall.@zone[1].input 2>/dev/null || echo ''")
+            if (input.uppercase() == "DROP") {
+                logSuccess("[PASS] WAN Input Policy: DROP")
+                passCount++
+            } else {
+                logError("[FAIL] WAN Input Policy: expected DROP, got $input")
+                failCount++
+            }
         }
 
         // Verify packages removed
-        if (config.removeCloudPackage || config.removeDdnsPackage || config.removeMqttPackage) {
-            logInfo("Checking removed packages...")
-
-            if (config.removeCloudPackage) {
-                logCommand("opkg list-installed | grep gl-cloud || echo 'NOT_INSTALLED'")
-                delay(300)
-                logOutput("NOT_INSTALLED")
-                if (verifyValue("gl-cloud removed", "NOT_INSTALLED", "NOT_INSTALLED")) passCount++ else failCount++
-            }
-
-            if (config.removeDdnsPackage) {
-                logCommand("opkg list-installed | grep gl-ddns || echo 'NOT_INSTALLED'")
-                delay(300)
-                logOutput("NOT_INSTALLED")
-                if (verifyValue("gl-ddns removed", "NOT_INSTALLED", "NOT_INSTALLED")) passCount++ else failCount++
-            }
-
-            if (config.removeMqttPackage) {
-                logCommand("opkg list-installed | grep gl-mqtt || echo 'NOT_INSTALLED'")
-                delay(300)
-                logOutput("NOT_INSTALLED")
-                if (verifyValue("gl-mqtt removed", "NOT_INSTALLED", "NOT_INSTALLED")) passCount++ else failCount++
-            }
-        }
-
-        // Verify LuCI
-        if (config.installLuci) {
-            logInfo("Checking LuCI installation...")
-
-            logCommand("opkg list-installed | grep luci")
-            delay(300)
-            logOutput("luci - git-xx.xxx.xxxxx-xxxxxxx")
-            if (verifyValue("LuCI installed", "luci", "luci")) passCount++ else failCount++
-
-            logCommand("pgrep -f uhttpd > /dev/null && echo 'RUNNING' || echo 'NOT_RUNNING'")
-            delay(200)
-            logOutput("RUNNING")
-            if (verifyValue("LuCI web server", "RUNNING", "RUNNING")) passCount++ else failCount++
-        }
-
-        // Verify VPN
-        if (config.vpnProtocol != "NONE" && config.vpnProtocol.isNotEmpty()) {
-            logInfo("Checking VPN configuration...")
-
-            when (config.vpnProtocol) {
-                "WIREGUARD" -> {
-                    logCommand("opkg list-installed | grep wireguard")
-                    delay(300)
-                    logOutput("wireguard-tools - x.x.x-x")
-                    if (verifyValue("WireGuard installed", "wireguard", "wireguard")) passCount++ else failCount++
-                }
-                "OPENVPN" -> {
-                    logCommand("opkg list-installed | grep openvpn")
-                    delay(300)
-                    logOutput("openvpn-openssl - x.x.x-x")
-                    if (verifyValue("OpenVPN installed", "openvpn", "openvpn")) passCount++ else failCount++
-                }
+        if (config.removeCloudPackage) {
+            val check = runCommandSilent("opkg list-installed | grep -c gl-cloud || echo '0'")
+            if (check.trim() == "0") {
+                logSuccess("[PASS] gl-cloud packages removed")
+                passCount++
+            } else {
+                logError("[FAIL] gl-cloud packages still installed")
+                failCount++
             }
         }
 
@@ -765,23 +662,12 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
      * Helper to verify and log a value check
      */
     private fun verifyValue(name: String, expected: String, actual: String): Boolean {
-        return if (expected == actual) {
+        return if (expected.trim() == actual.trim()) {
             logSuccess("[PASS] $name: $actual")
             true
         } else {
             logError("[FAIL] $name: expected '$expected', got '$actual'")
             false
-        }
-    }
-
-    /**
-     * Mask password for display (show only first and last char)
-     */
-    private fun maskPassword(password: String): String {
-        return if (password.length > 2) {
-            "${password.first()}${"*".repeat(password.length - 2)}${password.last()}"
-        } else {
-            "*".repeat(password.length)
         }
     }
 
@@ -837,7 +723,10 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
      * Logs a command to terminal
      */
     private fun logCommand(command: String) {
-        addTerminalLine(command, LineType.COMMAND)
+        // Mask passwords in command display
+        val maskedCommand = command.replace(Regex("key='[^']*'"), "key='********'")
+            .replace(Regex("password='[^']*'"), "password='********'")
+        addTerminalLine(maskedCommand, LineType.COMMAND)
     }
 
     /**
