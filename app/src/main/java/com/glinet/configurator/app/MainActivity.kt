@@ -10,8 +10,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dagger.hilt.android.AndroidEntryPoint
 import timber.log.Timber
+import com.glinet.configurator.core.connection.SshConnectionHolder
 import com.glinet.configurator.presentation.navigation.NavGraph
 import com.glinet.configurator.presentation.ui.theme.MudiConfiguratorTheme
+import javax.inject.Inject
 
 /**
  * Main activity for the Mudi Configurator application.
@@ -27,13 +29,16 @@ import com.glinet.configurator.presentation.ui.theme.MudiConfiguratorTheme
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    @Inject
+    lateinit var sshConnectionHolder: SshConnectionHolder
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         Timber.d("MainActivity created")
 
         setContent {
-            MudiConfiguratorContent()
+            MudiConfiguratorContent(sshConnectionHolder)
         }
     }
 }
@@ -45,15 +50,17 @@ class MainActivity : ComponentActivity() {
  * - Material 3 theme
  * - Navigation graph
  * - Overall surface/background
+ *
+ * @param sshConnectionHolder The SSH connection holder singleton
  */
 @Composable
-fun MudiConfiguratorContent() {
+fun MudiConfiguratorContent(sshConnectionHolder: SshConnectionHolder) {
     MudiConfiguratorTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
         ) {
-            NavGraph()
+            NavGraph(sshConnectionHolder = sshConnectionHolder)
         }
     }
 }

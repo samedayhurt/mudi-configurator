@@ -6,6 +6,8 @@ import com.glinet.configurator.core.config.ConfigurationHolder
 import com.glinet.configurator.core.config.RouterConfiguration
 import com.glinet.configurator.core.connection.SshConnectionHolder
 import com.glinet.configurator.core.result.Result
+import com.glinet.configurator.data.model.ConfigurationProgress
+import com.glinet.configurator.data.repository.ConfigurationProgressRepository
 import com.glinet.configurator.presentation.ui.components.LineType
 import com.glinet.configurator.presentation.ui.components.TerminalLine
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -14,9 +16,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -29,7 +33,8 @@ import javax.inject.Inject
 @HiltViewModel
 class ConfigurationOrchestratorViewModel @Inject constructor(
     private val configurationHolder: ConfigurationHolder,
-    private val sshConnectionHolder: SshConnectionHolder
+    private val sshConnectionHolder: SshConnectionHolder,
+    private val progressRepository: ConfigurationProgressRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ConfigurationOrchestratorState())
@@ -38,8 +43,161 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
     // Cache the configuration for the current run
     private var currentConfig: RouterConfiguration? = null
 
+    // Track if we're resuming from saved progress
+    private var isResumingFromSaved: Boolean = false
+
     init {
+        checkForSavedProgress()
+    }
+
+    /**
+     * Checks for saved progress on initialization.
+     * If recent progress exists, shows the resume dialog.
+     */
+    private fun checkForSavedProgress() {
+        viewModelScope.launch {
+            try {
+                val hasSaved = progressRepository.hasSavedProgress()
+                if (hasSaved) {
+                    val savedProgress = progressRepository.getProgress().first()
+                    if (savedProgress != null && savedProgress.isRecent() && savedProgress.hasProgress()) {
+                        Timber.d("Found saved progress: ${savedProgress.completedStepIds.size}/${savedProgress.steps.size} steps")
+                        _uiState.update { state ->
+                            state.copy(
+                                showResumeDialog = true,
+                                savedProgress = savedProgress
+                            )
+                        }
+                    } else {
+                        // Progress exists but is too old or empty, initialize normally
+                        initializeSteps()
+                    }
+                } else {
+                    // No saved progress, initialize normally
+                    initializeSteps()
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Error checking for saved progress")
+                initializeSteps()
+            }
+        }
+    }
+
+    /**
+     * Resumes configuration from saved progress.
+     */
+    fun resumeFromSaved() {
+        viewModelScope.launch {
+            try {
+                val savedProgress = _uiState.value.savedProgress
+                if (savedProgress == null) {
+                    Timber.w("Cannot resume: no saved progress available")
+                    startFresh()
+                    return@launch
+                }
+
+                Timber.d("Resuming configuration from saved progress")
+                isResumingFromSaved = true
+
+                // Restore configuration
+                currentConfig = savedProgress.configuration
+                savedProgress.configuration?.let { config ->
+                    configurationHolder.setConfiguration(config)
+                }
+
+                // Add resume message to terminal
+                val resumeLines = mutableListOf(
+                    TerminalLine("", LineType.INFO),
+                    TerminalLine("=" .repeat(60), LineType.INFO),
+                    TerminalLine("RESUMING CONFIGURATION FROM SAVED PROGRESS", LineType.INFO),
+                    TerminalLine("Completed: ${savedProgress.completedStepIds.size}/${savedProgress.steps.size} steps", LineType.INFO),
+                    TerminalLine("Progress: ${savedProgress.getProgressPercentage()}%", LineType.INFO)
+                )
+
+                if (savedProgress.isInterrupted) {
+                    resumeLines.add(TerminalLine("Previous session was interrupted - will retry interrupted step", LineType.INFO))
+                }
+
+                resumeLines.add(TerminalLine("=" .repeat(60), LineType.INFO))
+                resumeLines.add(TerminalLine("", LineType.INFO))
+
+                // Restore state
+                _uiState.update { state ->
+                    state.copy(
+                        steps = savedProgress.steps,
+                        currentStepIndex = savedProgress.currentStepIndex,
+                        completedStepsCount = savedProgress.completedStepIds.size,
+                        terminalLines = savedProgress.terminalLines + resumeLines,
+                        showResumeDialog = false,
+                        orchestrationResult = Result.Loading
+                    )
+                }
+
+                // Continue orchestration from where we left off
+                executeOrchestration()
+            } catch (e: Exception) {
+                Timber.e(e, "Error resuming from saved progress")
+                logError("Failed to resume: ${e.message}")
+                _uiState.update { state ->
+                    state.copy(
+                        showResumeDialog = false,
+                        orchestrationResult = Result.Error(e),
+                        errorMessage = "Failed to resume configuration: ${e.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Starts fresh configuration, clearing any saved progress.
+     */
+    fun startFresh() {
+        viewModelScope.launch {
+            try {
+                Timber.d("Starting fresh configuration, clearing saved progress")
+                progressRepository.clearProgress()
+                _uiState.update { state ->
+                    state.copy(
+                        showResumeDialog = false,
+                        savedProgress = null
+                    )
+                }
+                initializeSteps()
+            } catch (e: Exception) {
+                Timber.e(e, "Error clearing saved progress")
+                _uiState.update { state ->
+                    state.copy(showResumeDialog = false)
+                }
+                initializeSteps()
+            }
+        }
+    }
+
+    /**
+     * Dismisses the resume dialog without taking action.
+     */
+    fun dismissResumeDialog() {
+        _uiState.update { state ->
+            state.copy(showResumeDialog = false)
+        }
         initializeSteps()
+    }
+
+    /**
+     * Clears all saved progress. Can be called from settings or UI.
+     */
+    fun clearSavedProgress() {
+        viewModelScope.launch {
+            try {
+                Timber.d("Manually clearing saved progress")
+                progressRepository.clearProgress()
+                logInfo("Saved progress cleared")
+            } catch (e: Exception) {
+                Timber.e(e, "Error clearing saved progress")
+                logError("Failed to clear saved progress: ${e.message}")
+            }
+        }
     }
 
     /**
@@ -166,6 +324,9 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
             return // Already orchestrating
         }
 
+        // Reset resuming flag when starting fresh
+        isResumingFromSaved = false
+
         // Refresh configuration
         currentConfig = configurationHolder.getConfiguration()
         initializeSteps()
@@ -195,7 +356,33 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
         val steps = _uiState.value.steps
         val config = currentConfig
 
+        // Determine starting point
+        val startIndex = if (isResumingFromSaved) {
+            // If resuming and there was an interrupted step, restart from that step
+            val savedProgress = _uiState.value.savedProgress
+            if (savedProgress?.isInterrupted == true && savedProgress.interruptedStepId != null) {
+                steps.indexOfFirst { it.id == savedProgress.interruptedStepId }.takeIf { it >= 0 }
+                    ?: savedProgress.currentStepIndex
+            } else {
+                savedProgress?.currentStepIndex ?: 0
+            }
+        } else {
+            0
+        }
+
         for ((index, step) in steps.withIndex()) {
+            // Skip already completed steps when resuming
+            if (isResumingFromSaved && index < startIndex) {
+                continue
+            }
+
+            // Check if step was already completed in saved progress
+            val completedStepIds = _uiState.value.savedProgress?.completedStepIds ?: emptySet()
+            if (isResumingFromSaved && step.id in completedStepIds) {
+                // Skip already completed steps
+                continue
+            }
+
             if (_uiState.value.orchestrationResult?.isError() == true) {
                 break // Stop on error
             }
@@ -210,6 +397,9 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
             }
 
             try {
+                // Save progress before executing step
+                saveCurrentProgress(isStepInterrupted = true, interruptedStepId = step.id)
+
                 // Execute step-specific commands
                 withContext(Dispatchers.IO) {
                     executeStepCommands(step, config)
@@ -225,8 +415,16 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
                         completedStepsCount = state.completedStepsCount + 1
                     )
                 }
+
+                // Save progress after successful step completion
+                saveCurrentProgress(isStepInterrupted = false)
+
             } catch (e: Exception) {
                 logError("Step failed: ${e.message}")
+
+                // Save progress on error
+                saveCurrentProgress(isStepInterrupted = true, interruptedStepId = step.id)
+
                 _uiState.update { state ->
                     state.copy(
                         steps = state.steps.mapIndexed { i, s ->
@@ -248,6 +446,41 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
                     orchestrationResult = Result.Success(Unit)
                 )
             }
+
+            // Clear saved progress on successful completion
+            clearSavedProgress()
+        }
+    }
+
+    /**
+     * Saves the current progress to DataStore.
+     */
+    private suspend fun saveCurrentProgress(
+        isStepInterrupted: Boolean = false,
+        interruptedStepId: String? = null
+    ) {
+        try {
+            val currentState = _uiState.value
+            val completedStepIds = currentState.steps
+                .filter { it.status == StepStatus.COMPLETED }
+                .map { it.id }
+                .toSet()
+
+            val progress = ConfigurationProgress(
+                steps = currentState.steps,
+                currentStepIndex = currentState.currentStepIndex,
+                completedStepIds = completedStepIds,
+                configuration = currentConfig,
+                terminalLines = currentState.terminalLines,
+                lastUpdateTimestamp = System.currentTimeMillis(),
+                isInterrupted = isStepInterrupted,
+                interruptedStepId = interruptedStepId
+            )
+
+            progressRepository.saveProgress(progress)
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to save progress")
+            // Don't fail the orchestration if progress save fails
         }
     }
 
@@ -356,10 +589,25 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
 
         // WAN MAC
         runCommand("uci set network.wan.macaddr='${config.wanMac}'")
+        logSuccess("WAN MAC set to ${config.wanMac}")
 
-        // Wireless MAC if enabled
-        if (config.wirelessMacEnabled && config.wirelessMac.isNotEmpty()) {
-            runCommand("uci set wireless.default_radio0.macaddr='${config.wirelessMac}'")
+        // Wireless MAC addresses if enabled
+        if (config.wirelessMacEnabled) {
+            // 2.4GHz radio (radio0)
+            if (config.radio0Mac.isNotEmpty()) {
+                runCommand("uci set wireless.radio0.macaddr='${config.radio0Mac}'")
+                logSuccess("2.4GHz radio MAC set to ${config.radio0Mac}")
+            }
+
+            // 5GHz radio (radio1)
+            if (config.radio1Mac.isNotEmpty()) {
+                try {
+                    runCommand("uci set wireless.radio1.macaddr='${config.radio1Mac}'")
+                    logSuccess("5GHz radio MAC set to ${config.radio1Mac}")
+                } catch (e: Exception) {
+                    logInfo("5GHz radio not available or already configured")
+                }
+            }
         }
 
         // Commit changes
@@ -517,6 +765,11 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
     private suspend fun executeFinalizeStep() {
         logInfo("Finalizing configuration...")
 
+        val config = currentConfig
+
+        // Check if SSID was changed - if so, we'll need to reconnect
+        val ssidChanged = config?.ssidEnabled == true && config.ssidName.isNotEmpty()
+
         runCommand("/etc/init.d/network restart")
         delay(2000) // Wait for network to restart
 
@@ -538,6 +791,74 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
         } else {
             logInfo("Remaining changes: $changes")
             runCommand("uci commit")
+        }
+
+        // If SSID was changed, handle reconnection
+        if (ssidChanged && config != null) {
+            logInfo("WiFi network changed - reconnection required")
+            handleSsidReconnection(config.ssidName)
+        }
+    }
+
+    /**
+     * Handles reconnection after SSID change
+     */
+    private suspend fun handleSsidReconnection(newSsidName: String) {
+        // Show prompt to user
+        _uiState.update { state ->
+            state.copy(
+                showSsidReconnectionPrompt = true,
+                newSsidName = newSsidName,
+                isReconnecting = false,
+                reconnectionMessage = null
+            )
+        }
+
+        // Wait for user to dismiss the prompt (indicating they've connected)
+        // This is handled by the UI - when user clicks "I've Connected"
+        // The dismissReconnectionPrompt method will be called which triggers reconnection
+    }
+
+    /**
+     * Called when user dismisses the reconnection prompt
+     */
+    fun dismissReconnectionPrompt() {
+        viewModelScope.launch {
+            // Update state to show reconnecting
+            _uiState.update { state ->
+                state.copy(
+                    isReconnecting = true,
+                    reconnectionMessage = "Attempting to reconnect to router..."
+                )
+            }
+
+            // Attempt reconnection with retries
+            val reconnected = sshConnectionHolder.attemptReconnection(
+                maxAttempts = 20,
+                delayMs = 3000
+            )
+
+            if (reconnected) {
+                logSuccess("Reconnected to router successfully")
+                // Dismiss the dialog
+                _uiState.update { state ->
+                    state.copy(
+                        showSsidReconnectionPrompt = false,
+                        newSsidName = null,
+                        isReconnecting = false,
+                        reconnectionMessage = null
+                    )
+                }
+            } else {
+                logError("Failed to reconnect to router")
+                // Show error but keep dialog open
+                _uiState.update { state ->
+                    state.copy(
+                        isReconnecting = false,
+                        reconnectionMessage = "Reconnection failed. Please check your WiFi connection and try again."
+                    )
+                }
+            }
         }
     }
 
@@ -575,6 +896,23 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
 
             val wanMac = runCommandSilent("uci get network.wan.macaddr 2>/dev/null || echo ''")
             if (verifyValue("WAN MAC", config.wanMac.lowercase(), wanMac.lowercase())) passCount++ else failCount++
+
+            // Verify wireless MACs if enabled
+            if (config.wirelessMacEnabled) {
+                if (config.radio0Mac.isNotEmpty()) {
+                    val radio0Mac = runCommandSilent("uci get wireless.radio0.macaddr 2>/dev/null || echo ''")
+                    if (verifyValue("2.4GHz Radio MAC", config.radio0Mac.lowercase(), radio0Mac.lowercase())) passCount++ else failCount++
+                }
+
+                if (config.radio1Mac.isNotEmpty()) {
+                    val radio1Mac = runCommandSilent("uci get wireless.radio1.macaddr 2>/dev/null || echo ''")
+                    if (radio1Mac.isNotEmpty()) {
+                        if (verifyValue("5GHz Radio MAC", config.radio1Mac.lowercase(), radio1Mac.lowercase())) passCount++ else failCount++
+                    } else {
+                        logInfo("[SKIP] 5GHz radio not available on this device")
+                    }
+                }
+            }
         }
 
         // Verify hostname

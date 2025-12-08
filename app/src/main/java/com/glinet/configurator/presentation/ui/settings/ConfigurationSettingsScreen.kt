@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +28,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -53,6 +55,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.glinet.configurator.core.connection.SshConnectionHolder
+import com.glinet.configurator.presentation.ui.components.ConnectionStatusBar
 
 /**
  * Configuration Settings screen for customizing router setup options.
@@ -62,6 +66,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 fun ConfigurationSettingsScreen(
     onProceed: (Map<String, Any>) -> Unit,
     onBack: () -> Unit = {},
+    sshConnectionHolder: SshConnectionHolder,
     viewModel: ConfigurationSettingsViewModel = hiltViewModel(),
     modifier: Modifier = Modifier
 ) {
@@ -70,7 +75,15 @@ fun ConfigurationSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Configuration Settings") },
+                title = {
+                    Column {
+                        Text("Configuration Settings")
+                        ConnectionStatusBar(
+                            sshConnectionHolder = sshConnectionHolder,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -244,24 +257,26 @@ fun ConfigurationSettingsScreen(
                     enabled = uiState.macRandomizationEnabled
                 )
 
+                // WAN MAC Address
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedTextField(
-                        value = uiState.generatedMac,
-                        onValueChange = viewModel::updateManualMac,
+                        value = uiState.wanMac,
+                        onValueChange = viewModel::updateManualWanMac,
                         label = { Text("WAN MAC Address") },
                         modifier = Modifier.weight(1f),
                         isError = uiState.macError != null,
                         supportingText = uiState.macError?.let { { Text(it) } },
-                        enabled = uiState.macRandomizationEnabled
+                        enabled = uiState.macRandomizationEnabled,
+                        singleLine = true
                     )
                     IconButton(
-                        onClick = viewModel::regenerateMac,
+                        onClick = viewModel::regenerateWanMac,
                         enabled = uiState.macRandomizationEnabled
                     ) {
-                        Icon(Icons.Default.Refresh, "Generate new MAC")
+                        Icon(Icons.Default.Refresh, "Generate new WAN MAC")
                     }
                 }
 
@@ -274,28 +289,64 @@ fun ConfigurationSettingsScreen(
                         onCheckedChange = { viewModel.toggleWirelessMacEnabled() },
                         enabled = uiState.macRandomizationEnabled
                     )
-                    Text("Also change wireless MAC")
+                    Text("Also change wireless radio MACs")
                 }
 
                 if (uiState.wirelessMacEnabled && uiState.macRandomizationEnabled) {
+                    // 2.4GHz Radio MAC
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedTextField(
-                            value = uiState.wirelessMac,
-                            onValueChange = {},
-                            label = { Text("Wireless MAC Address") },
+                            value = uiState.radio0Mac,
+                            onValueChange = viewModel::updateManualRadio0Mac,
+                            label = { Text("2.4GHz Radio MAC (radio0)") },
                             modifier = Modifier.weight(1f),
-                            readOnly = true,
-                            enabled = uiState.macRandomizationEnabled
+                            enabled = uiState.macRandomizationEnabled,
+                            singleLine = true
                         )
                         IconButton(
-                            onClick = viewModel::regenerateWirelessMac,
+                            onClick = viewModel::regenerateRadio0Mac,
                             enabled = uiState.macRandomizationEnabled
                         ) {
-                            Icon(Icons.Default.Refresh, "Generate new wireless MAC")
+                            Icon(Icons.Default.Refresh, "Generate new 2.4GHz MAC")
                         }
+                    }
+
+                    // 5GHz Radio MAC
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = uiState.radio1Mac,
+                            onValueChange = viewModel::updateManualRadio1Mac,
+                            label = { Text("5GHz Radio MAC (radio1)") },
+                            modifier = Modifier.weight(1f),
+                            enabled = uiState.macRandomizationEnabled,
+                            singleLine = true
+                        )
+                        IconButton(
+                            onClick = viewModel::regenerateRadio1Mac,
+                            enabled = uiState.macRandomizationEnabled
+                        ) {
+                            Icon(Icons.Default.Refresh, "Generate new 5GHz MAC")
+                        }
+                    }
+
+                    // Regenerate all button
+                    OutlinedButton(
+                        onClick = viewModel::regenerateAllMacs,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = uiState.macRandomizationEnabled
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                        Text("Regenerate All MACs from Same OUI")
                     }
                 }
             }
@@ -496,11 +547,82 @@ fun ConfigurationSettingsScreen(
                 onToggle = viewModel::toggleInstallBlueMerle
             ) {
                 Text(
-                    text = "BlueMerle provides 5G modem management capabilities",
+                    text = "BlueMerle provides 5G modem IMEI randomization capabilities",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                // Installation source selector
+                BlueMerleSourceDropdown(
+                    selectedSource = uiState.blueMerleSource,
+                    onSourceSelected = viewModel::selectBlueMerleSource,
+                    enabled = uiState.installBlueMerle
+                )
+
+                // Show fetched version for GitHub sources
+                if (uiState.blueMerleSource != BlueMerleSource.OPKG) {
+                    if (uiState.blueMerleFetching) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Fetching version info...",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    } else if (uiState.blueMerleFetchedVersion != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Version: ${uiState.blueMerleFetchedVersion}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "From GitHub releases",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = viewModel::fetchBlueMerleVersion) {
+                                Icon(Icons.Default.Refresh, "Refresh version")
+                            }
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = viewModel::fetchBlueMerleVersion,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Fetch Version Info")
+                        }
+                    }
+                }
+
+                // Specific version input for GITHUB_SPECIFIC
+                if (uiState.blueMerleSource == BlueMerleSource.GITHUB_SPECIFIC) {
+                    OutlinedTextField(
+                        value = uiState.blueMerleVersion,
+                        onValueChange = viewModel::updateBlueMerleVersion,
+                        label = { Text("Version (e.g., 1.0.0)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = uiState.installBlueMerle,
+                        supportingText = { Text("Specify version tag without 'v' prefix") }
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                // IMEI configuration
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -733,6 +855,64 @@ fun VpnProtocolDropdown(
                     text = { Text(protocol.displayName) },
                     onClick = {
                         onProtocolSelected(protocol)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * BlueMerle source dropdown selector.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BlueMerleSourceDropdown(
+    selectedSource: BlueMerleSource,
+    onSourceSelected: (BlueMerleSource) -> Unit,
+    enabled: Boolean
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { if (enabled) expanded = it }
+    ) {
+        OutlinedTextField(
+            value = selectedSource.displayName,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Installation Source") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(),
+            enabled = enabled
+        )
+
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            BlueMerleSource.entries.forEach { source ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(source.displayName)
+                            Text(
+                                text = when (source) {
+                                    BlueMerleSource.OPKG -> "Default package manager"
+                                    BlueMerleSource.GITHUB_LATEST -> "Always get newest version"
+                                    BlueMerleSource.GITHUB_SPECIFIC -> "Pin to specific version"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    onClick = {
+                        onSourceSelected(source)
                         expanded = false
                     }
                 )

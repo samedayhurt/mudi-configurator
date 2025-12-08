@@ -304,6 +304,50 @@ class SshFileTransfer(
     }
 
     /**
+     * Uploads VPN config content directly to the router.
+     *
+     * @param configContent The VPN configuration content as string
+     * @param remoteFilePath Path on the router where config will be stored
+     * @throws SshException if upload fails
+     */
+    @Throws(SshException::class)
+    fun uploadVpnConfig(
+        configContent: String,
+        remoteFilePath: String
+    ) {
+        try {
+            Timber.tag(TAG).d("Uploading VPN config to: $remoteFilePath")
+
+            val session = sshClient.getSession()
+            val channel = session.openChannel(CHANNEL_SFTP) as ChannelSftp
+            channel.connect(DEFAULT_TRANSFER_TIMEOUT)
+
+            try {
+                // Create remote directory if it doesn't exist
+                createRemoteDirectories(channel, remoteFilePath)
+
+                // Write content to remote file
+                val outputStream = channel.put(remoteFilePath)
+                outputStream.write(configContent.toByteArray(Charsets.UTF_8))
+                outputStream.close()
+
+                Timber.tag(TAG).d("VPN config uploaded successfully: $remoteFilePath")
+            } finally {
+                channel.disconnect()
+            }
+        } catch (e: SftpException) {
+            Timber.tag(TAG).e(e, "SFTP upload failed")
+            throw SshException("SFTP upload failed: ${e.message}", e)
+        } catch (e: JSchException) {
+            Timber.tag(TAG).e(e, "SSH channel error during upload")
+            throw SshException("SSH channel error: ${e.message}", e)
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error during VPN config upload")
+            throw SshException("VPN config upload error: ${e.message}", e)
+        }
+    }
+
+    /**
      * Creates remote directories recursively.
      *
      * @param channel The SFTP channel

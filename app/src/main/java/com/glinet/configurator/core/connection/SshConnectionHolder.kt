@@ -4,6 +4,7 @@ import com.glinet.configurator.data.datasource.remote.ssh.SshClient
 import com.glinet.configurator.data.datasource.remote.ssh.SshCommandExecutor
 import com.glinet.configurator.data.datasource.remote.ssh.SshFileTransfer
 import com.glinet.configurator.domain.exception.SshException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,8 +27,10 @@ class SshConnectionHolder @Inject constructor() {
 
     private var _host: String = ""
     private var _password: String = ""
+    private var _port: Int = 22
 
     val host: String get() = _host
+    val targetHost: String get() = _host
 
     /**
      * Connection states
@@ -36,6 +39,7 @@ class SshConnectionHolder @Inject constructor() {
         object Disconnected : ConnectionState()
         object Connecting : ConnectionState()
         data class Connected(val host: String) : ConnectionState()
+        data class Reconnecting(val host: String, val attempt: Int, val maxAttempts: Int) : ConnectionState()
         data class Error(val message: String) : ConnectionState()
     }
 
@@ -47,6 +51,7 @@ class SshConnectionHolder @Inject constructor() {
         _connectionState.value = ConnectionState.Connecting
         _host = host
         _password = password
+        _port = port
 
         try {
             // Disconnect existing connection if any
@@ -125,5 +130,51 @@ class SshConnectionHolder @Inject constructor() {
         commandExecutor = null
         fileTransfer = null
         _connectionState.value = ConnectionState.Disconnected
+    }
+
+    /**
+     * Attempts to reconnect to the router with retry logic
+     *
+     * @param maxAttempts Maximum number of reconnection attempts
+     * @param delayMs Delay between attempts in milliseconds
+     * @return true if reconnection successful, false otherwise
+     */
+    suspend fun attemptReconnection(maxAttempts: Int = 20, delayMs: Long = 3000): Boolean {
+        if (_host.isEmpty() || _password.isEmpty()) {
+            _connectionState.value = ConnectionState.Error("No previous connection credentials")
+            return false
+        }
+
+        for (attempt in 1..maxAttempts) {
+            _connectionState.value = ConnectionState.Reconnecting(_host, attempt, maxAttempts)
+
+            try {
+                // Attempt to reconnect with stored credentials
+                connect(_host, _password, _port)
+                return true
+            } catch (e: Exception) {
+                // Connection failed, wait before retry unless it's the last attempt
+                if (attempt < maxAttempts) {
+                    delay(delayMs)
+                }
+            }
+        }
+
+        _connectionState.value = ConnectionState.Error("Reconnection failed after $maxAttempts attempts")
+        return false
+    }
+
+    /**
+     * Check if connection is currently in reconnecting state
+     */
+    fun isReconnecting(): Boolean {
+        return _connectionState.value is ConnectionState.Reconnecting
+    }
+
+    /**
+     * Update the target host for reconnection (used when SSID changes)
+     */
+    fun updateTargetHost(newHost: String) {
+        _host = newHost
     }
 }

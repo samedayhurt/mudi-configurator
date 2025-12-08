@@ -13,6 +13,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -31,12 +33,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.glinet.configurator.core.connection.SshConnectionHolder
 import com.glinet.configurator.core.result.Result
+import com.glinet.configurator.presentation.ui.components.ConnectionStatusBar
 import com.glinet.configurator.presentation.ui.components.ErrorDialogIfVisible
 import com.glinet.configurator.presentation.ui.components.ProgressStepper
+import com.glinet.configurator.presentation.ui.components.ResumeConfigurationDialog
 import com.glinet.configurator.presentation.ui.components.TerminalOutput
 
 /**
@@ -58,6 +64,7 @@ import com.glinet.configurator.presentation.ui.components.TerminalOutput
 @Composable
 fun ConfigurationOrchestratorScreen(
     onConfigurationComplete: () -> Unit,
+    sshConnectionHolder: SshConnectionHolder,
     viewModel: ConfigurationOrchestratorViewModel = hiltViewModel(),
     modifier: Modifier = Modifier
 ) {
@@ -77,10 +84,29 @@ fun ConfigurationOrchestratorScreen(
         }
     }
 
+    // Show resume dialog if saved progress exists
+    val savedProgress = uiState.savedProgress
+    if (uiState.showResumeDialog && savedProgress != null) {
+        ResumeConfigurationDialog(
+            savedProgress = savedProgress,
+            onResumeClick = viewModel::resumeFromSaved,
+            onStartFreshClick = viewModel::startFresh,
+            onDismiss = viewModel::dismissResumeDialog
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Configuration Setup") },
+                title = {
+                    Column {
+                        Text("Configuration Setup")
+                        ConnectionStatusBar(
+                            sshConnectionHolder = sshConnectionHolder,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                },
                 modifier = Modifier.fillMaxWidth()
             )
         },
@@ -228,6 +254,19 @@ fun ConfigurationContent(
             }
         }
 
+        // Clear saved progress button (only show when not orchestrating)
+        if (!uiState.isOrchestrating && !uiState.isComplete) {
+            TextButton(
+                onClick = viewModel::clearSavedProgress,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Clear Saved Progress",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+
         // Error message display
         if (uiState.hasError && uiState.errorMessage != null) {
             ErrorMessageCard(
@@ -244,6 +283,16 @@ fun ConfigurationContent(
         onDismiss = viewModel::clearError,
         title = "Configuration Error"
     )
+
+    // SSID Reconnection Dialog
+    if (uiState.showSsidReconnectionPrompt && uiState.newSsidName != null) {
+        SsidReconnectionDialog(
+            newSsidName = uiState.newSsidName,
+            isReconnecting = uiState.isReconnecting,
+            reconnectionMessage = uiState.reconnectionMessage,
+            onDismiss = viewModel::dismissReconnectionPrompt
+        )
+    }
 }
 
 /**
@@ -339,4 +388,104 @@ fun ErrorMessageCard(
             }
         }
     }
+}
+
+/**
+ * Dialog prompting user to reconnect to new SSID after network configuration
+ */
+@Composable
+fun SsidReconnectionDialog(
+    newSsidName: String,
+    isReconnecting: Boolean,
+    reconnectionMessage: String?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AlertDialog(
+        onDismissRequest = { if (!isReconnecting) onDismiss() },
+        icon = {
+            Icon(
+                imageVector = Icons.Default.Wifi,
+                contentDescription = "WiFi",
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text(
+                text = if (isReconnecting) "Reconnecting..." else "Connect to New WiFi Network",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                if (isReconnecting) {
+                    // Reconnecting state
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        CircularProgressIndicator()
+                        Text(
+                            text = reconnectionMessage ?: "Attempting to reconnect to router...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    // Prompt to connect
+                    Text(
+                        text = "The router's WiFi network has been changed.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "New SSID:",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                text = newSsidName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Please connect your device to this network, then the app will automatically reconnect to the router.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (!isReconnecting) {
+                Button(onClick = onDismiss) {
+                    Text("I've Connected")
+                }
+            }
+        },
+        dismissButton = {
+            if (!isReconnecting) {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+            }
+        },
+        modifier = modifier
+    )
 }

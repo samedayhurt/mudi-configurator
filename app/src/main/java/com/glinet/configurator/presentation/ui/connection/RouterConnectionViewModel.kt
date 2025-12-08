@@ -2,6 +2,8 @@ package com.glinet.configurator.presentation.ui.connection
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.glinet.configurator.core.config.ConfigurationHolder
+import com.glinet.configurator.core.config.RouterConfigPuller
 import com.glinet.configurator.core.connection.SshConnectionHolder
 import com.glinet.configurator.core.result.Result
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -12,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -22,7 +25,9 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class RouterConnectionViewModel @Inject constructor(
-    private val sshConnectionHolder: SshConnectionHolder
+    private val sshConnectionHolder: SshConnectionHolder,
+    private val configPuller: RouterConfigPuller,
+    private val configurationHolder: ConfigurationHolder
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RouterConnectionState())
@@ -85,6 +90,19 @@ class RouterConnectionViewModel @Inject constructor(
                         password = currentState.password,
                         port = 22
                     )
+                }
+
+                // Pull current router configuration
+                Timber.d("Pulling current router configuration...")
+                try {
+                    val currentConfig = withContext(Dispatchers.IO) {
+                        configPuller.pullCurrentConfiguration()
+                    }
+                    configurationHolder.setCurrentRouterConfiguration(currentConfig)
+                    Timber.d("Current router configuration pulled successfully")
+                } catch (e: Exception) {
+                    Timber.e(e, "Failed to pull current router configuration, continuing anyway...")
+                    // Don't fail the connection if we can't pull config
                 }
 
                 _uiState.update { state ->

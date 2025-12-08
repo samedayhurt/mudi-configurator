@@ -31,6 +31,24 @@ enum class VpnProtocol(val displayName: String) {
 }
 
 /**
+ * VPN config source options
+ */
+enum class VpnConfigSource {
+    NONE,
+    FILE,
+    QR_CODE
+}
+
+/**
+ * BlueMerle installation source options
+ */
+enum class BlueMerleSource(val displayName: String) {
+    OPKG("Install from opkg repository"),
+    GITHUB_LATEST("Install latest from GitHub"),
+    GITHUB_SPECIFIC("Install specific version from GitHub")
+}
+
+/**
  * UI State for Configuration Settings screen.
  */
 data class ConfigurationSettingsState(
@@ -49,9 +67,10 @@ data class ConfigurationSettingsState(
     // MAC Address Settings
     val macRandomizationEnabled: Boolean = true,
     val selectedVendor: String = "Ubiquiti Networks",
-    val generatedMac: String = "",
+    val wanMac: String = "",
+    val radio0Mac: String = "",  // 2.4GHz radio MAC
+    val radio1Mac: String = "",  // 5GHz radio MAC
     val wirelessMacEnabled: Boolean = true,
-    val wirelessMac: String = "",
 
     // Hostname Settings
     val hostnameEnabled: Boolean = true,
@@ -70,10 +89,16 @@ data class ConfigurationSettingsState(
     // VPN Settings
     val vpnProtocol: VpnProtocol = VpnProtocol.NONE,
     val vpnConfigPath: String = "",
+    val vpnConfigContent: String = "",
+    val vpnConfigSource: VpnConfigSource = VpnConfigSource.NONE,
     val vpnKillSwitch: Boolean = true,
 
     // BlueMerle Settings
     val installBlueMerle: Boolean = false,
+    val blueMerleSource: BlueMerleSource = BlueMerleSource.GITHUB_LATEST,
+    val blueMerleVersion: String = "latest",
+    val blueMerleFetchedVersion: String? = null,
+    val blueMerleFetching: Boolean = false,
     val changeImei: Boolean = false,
     val newImei: String = "",
 
@@ -105,7 +130,7 @@ data class ConfigurationSettingsState(
                 (!ssidEnabled || (ssidName.isNotBlank() && ssidPassword.length >= 8)) &&
                 (!dnsEnabled || dnsProvider != DnsProvider.CUSTOM ||
                     (customPrimaryDns.isNotBlank())) &&
-                (!macRandomizationEnabled || generatedMac.isNotBlank()) &&
+                (!macRandomizationEnabled || wanMac.isNotBlank()) &&
                 (!hostnameEnabled || hostname.isNotBlank()) &&
                 (!changeImei || newImei.length == 15)
 

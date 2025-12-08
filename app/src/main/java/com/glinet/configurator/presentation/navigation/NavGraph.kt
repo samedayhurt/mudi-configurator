@@ -16,10 +16,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.glinet.configurator.core.connection.SshConnectionHolder
+import com.glinet.configurator.presentation.ui.comparison.ConfigurationComparisonScreen
 import com.glinet.configurator.presentation.ui.connection.RouterConnectionScreen
 import com.glinet.configurator.presentation.ui.orchestrator.ConfigurationOrchestratorScreen
 import com.glinet.configurator.presentation.ui.settings.ConfigurationSettingsScreen
@@ -31,6 +35,7 @@ object NavRoutes {
     const val CONNECTION = "connection"
     const val SETTINGS = "settings"
     const val ORCHESTRATOR = "orchestrator"
+    const val COMPARISON = "comparison"
     const val COMPLETION = "completion"
 }
 
@@ -42,11 +47,13 @@ object NavRoutes {
  * 2. Orchestrator screen - Run configuration steps
  * 3. Completion screen - Show success message
  *
+ * @param sshConnectionHolder The SSH connection holder singleton
  * @param navController The navigation controller managing the graph
  * @param modifier Modifier for the NavHost
  */
 @Composable
 fun NavGraph(
+    sshConnectionHolder: SshConnectionHolder,
     navController: NavHostController = rememberNavController(),
     modifier: Modifier = Modifier
 ) {
@@ -79,7 +86,8 @@ fun NavGraph(
                     navController.navigate(NavRoutes.CONNECTION) {
                         popUpTo(NavRoutes.SETTINGS) { inclusive = true }
                     }
-                }
+                },
+                sshConnectionHolder = sshConnectionHolder
             )
         }
 
@@ -87,9 +95,22 @@ fun NavGraph(
         composable(NavRoutes.ORCHESTRATOR) {
             ConfigurationOrchestratorScreen(
                 onConfigurationComplete = {
-                    navController.navigate(NavRoutes.COMPLETION) {
+                    navController.navigate(NavRoutes.COMPARISON) {
                         // Remove orchestrator screen from back stack
                         popUpTo(NavRoutes.ORCHESTRATOR) { inclusive = true }
+                    }
+                },
+                sshConnectionHolder = sshConnectionHolder
+            )
+        }
+
+        // Configuration Comparison Screen
+        composable(NavRoutes.COMPARISON) {
+            ConfigurationComparisonScreen(
+                onFinish = {
+                    navController.navigate(NavRoutes.COMPLETION) {
+                        // Remove comparison screen from back stack
+                        popUpTo(NavRoutes.COMPARISON) { inclusive = true }
                     }
                 }
             )

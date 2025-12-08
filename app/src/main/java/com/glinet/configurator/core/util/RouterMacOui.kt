@@ -263,4 +263,48 @@ object RouterMacOui {
 
         return ouiList.find { it.oui.uppercase() == oui }?.vendor ?: "Unknown"
     }
+
+    /**
+     * Generate multiple related MAC addresses from the same OUI prefix.
+     * Each MAC will share the same vendor OUI but have unique NIC portions.
+     *
+     * This is useful for generating MAC addresses for different interfaces
+     * (WAN, 2.4GHz radio, 5GHz radio) that should appear to come from the
+     * same hardware manufacturer but are distinct addresses.
+     *
+     * @param vendor The vendor name to use for the OUI
+     * @param count The number of MAC addresses to generate
+     * @return List of unique MAC addresses sharing the same OUI
+     */
+    fun generateRelatedMacs(vendor: String, count: Int): List<String> {
+        val vendorOuis = getOuisForVendor(vendor)
+        if (vendorOuis.isEmpty()) {
+            // Fallback to random OUI if vendor not found
+            val randomOui = ouiList.random()
+            return generateRelatedMacsWithOui(randomOui.oui, count)
+        }
+
+        // Use a random OUI from the vendor's list
+        val oui = vendorOuis.random()
+        return generateRelatedMacsWithOui(oui.oui, count)
+    }
+
+    /**
+     * Generate multiple related MAC addresses with a specific OUI prefix.
+     *
+     * @param oui The OUI prefix (format: XX:XX:XX)
+     * @param count The number of MAC addresses to generate
+     * @return List of unique MAC addresses sharing the same OUI
+     */
+    private fun generateRelatedMacsWithOui(oui: String, count: Int): List<String> {
+        val macs = mutableSetOf<String>()
+
+        // Generate unique MACs until we have the required count
+        while (macs.size < count) {
+            val mac = generateMacWithOui(oui)
+            macs.add(mac)
+        }
+
+        return macs.toList()
+    }
 }

@@ -13,8 +13,13 @@ import javax.inject.Singleton
 @Singleton
 class ConfigurationHolder @Inject constructor() {
 
+    // Configuration to be applied (new configuration)
     private val _configuration = MutableStateFlow<RouterConfiguration?>(null)
     val configuration: StateFlow<RouterConfiguration?> = _configuration.asStateFlow()
+
+    // Current configuration from the router (before changes)
+    private val _currentRouterConfiguration = MutableStateFlow<RouterConfiguration?>(null)
+    val currentRouterConfiguration: StateFlow<RouterConfiguration?> = _currentRouterConfiguration.asStateFlow()
 
     /**
      * Set the configuration to be applied
@@ -34,6 +39,25 @@ class ConfigurationHolder @Inject constructor() {
      * Get the current configuration
      */
     fun getConfiguration(): RouterConfiguration? = _configuration.value
+
+    /**
+     * Set the current router configuration (pulled from the router)
+     */
+    fun setCurrentRouterConfiguration(config: RouterConfiguration) {
+        _currentRouterConfiguration.value = config
+    }
+
+    /**
+     * Clear the current router configuration
+     */
+    fun clearCurrentRouterConfiguration() {
+        _currentRouterConfiguration.value = null
+    }
+
+    /**
+     * Get the current router configuration
+     */
+    fun getCurrentRouterConfiguration(): RouterConfiguration? = _currentRouterConfiguration.value
 }
 
 /**
@@ -54,8 +78,9 @@ data class RouterConfiguration(
     // MAC Settings
     val macRandomizationEnabled: Boolean = false,
     val wanMac: String = "",
+    val radio0Mac: String = "",  // 2.4GHz radio MAC
+    val radio1Mac: String = "",  // 5GHz radio MAC
     val wirelessMacEnabled: Boolean = false,
-    val wirelessMac: String = "",
 
     // Hostname Settings
     val hostnameEnabled: Boolean = false,
@@ -74,10 +99,13 @@ data class RouterConfiguration(
     // VPN Settings
     val vpnProtocol: String = "NONE",
     val vpnConfigPath: String = "",
+    val vpnConfigContent: String = "",
     val vpnKillSwitch: Boolean = false,
 
     // BlueMerle Settings
     val installBlueMerle: Boolean = false,
+    val blueMerleSource: String = "GITHUB_LATEST",
+    val blueMerleVersion: String = "latest",
     val changeImei: Boolean = false,
     val newImei: String = "",
 
@@ -100,8 +128,9 @@ data class RouterConfiguration(
                 secondaryDns = map["secondaryDns"] as? String ?: "",
                 macRandomizationEnabled = map["macRandomizationEnabled"] as? Boolean ?: false,
                 wanMac = map["wanMac"] as? String ?: "",
+                radio0Mac = map["radio0Mac"] as? String ?: "",
+                radio1Mac = map["radio1Mac"] as? String ?: "",
                 wirelessMacEnabled = map["wirelessMacEnabled"] as? Boolean ?: false,
-                wirelessMac = map["wirelessMac"] as? String ?: "",
                 hostnameEnabled = map["hostnameEnabled"] as? Boolean ?: false,
                 hostname = map["hostname"] as? String ?: "",
                 disableIpv6 = map["disableIpv6"] as? Boolean ?: false,
@@ -112,8 +141,11 @@ data class RouterConfiguration(
                 removeMqttPackage = map["removeMqttPackage"] as? Boolean ?: false,
                 vpnProtocol = map["vpnProtocol"] as? String ?: "NONE",
                 vpnConfigPath = map["vpnConfigPath"] as? String ?: "",
+                vpnConfigContent = map["vpnConfigContent"] as? String ?: "",
                 vpnKillSwitch = map["vpnKillSwitch"] as? Boolean ?: false,
                 installBlueMerle = map["installBlueMerle"] as? Boolean ?: false,
+                blueMerleSource = map["blueMerleSource"] as? String ?: "GITHUB_LATEST",
+                blueMerleVersion = map["blueMerleVersion"] as? String ?: "latest",
                 changeImei = map["changeImei"] as? Boolean ?: false,
                 newImei = map["newImei"] as? String ?: "",
                 upgradeFirmware = map["upgradeFirmware"] as? Boolean ?: false,

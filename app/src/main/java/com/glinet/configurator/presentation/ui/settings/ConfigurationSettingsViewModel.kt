@@ -1,14 +1,18 @@
 package com.glinet.configurator.presentation.ui.settings
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.glinet.configurator.core.config.ConfigurationHolder
 import com.glinet.configurator.core.config.RouterConfiguration
 import com.glinet.configurator.core.util.RouterMacOui
+import com.glinet.configurator.data.datasource.remote.bluemerle.BlueMerleInstaller
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -16,16 +20,55 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class ConfigurationSettingsViewModel @Inject constructor(
-    private val configurationHolder: ConfigurationHolder
+    private val configurationHolder: ConfigurationHolder,
+    private val blueMerleInstaller: BlueMerleInstaller
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ConfigurationSettingsState())
     val uiState: StateFlow<ConfigurationSettingsState> = _uiState.asStateFlow()
 
     init {
-        // Generate initial MAC addresses
-        regenerateMac()
-        regenerateWirelessMac()
+        // Try to load current router configuration and pre-fill values
+        val currentConfig = configurationHolder.getCurrentRouterConfiguration()
+        if (currentConfig != null) {
+            prefillFromCurrentConfig(currentConfig)
+        } else {
+            // Generate initial MAC addresses for all interfaces if no current config
+            regenerateAllMacs()
+        }
+    }
+
+    /**
+     * Pre-fill the settings form with current router configuration
+     */
+    private fun prefillFromCurrentConfig(config: RouterConfiguration) {
+        _uiState.update { state ->
+            state.copy(
+                ssidName = config.ssidName.ifEmpty { state.ssidName },
+                hideSSID = config.hideSSID,
+                wanMac = config.wanMac.ifEmpty { state.wanMac },
+                radio0Mac = config.radio0Mac.ifEmpty { state.radio0Mac },
+                radio1Mac = state.radio1Mac, // Keep generated for radio1
+                hostname = config.hostname.ifEmpty { state.hostname },
+                customPrimaryDns = config.primaryDns,
+                customSecondaryDns = config.secondaryDns,
+                dnsEnabled = config.dnsEnabled,
+                disableIpv6 = config.disableIpv6,
+                blockInboundWan = config.blockInboundWan,
+                installLuci = config.installLuci
+            )
+        }
+
+        // Generate new MAC addresses if current ones are empty
+        if (_uiState.value.wanMac.isEmpty()) {
+            regenerateWanMac()
+        }
+        if (_uiState.value.radio0Mac.isEmpty()) {
+            regenerateRadio0Mac()
+        }
+        if (_uiState.value.radio1Mac.isEmpty()) {
+            regenerateRadio1Mac()
+        }
     }
 
     // Network Settings
@@ -134,30 +177,65 @@ class ConfigurationSettingsViewModel @Inject constructor(
 
     fun selectVendor(vendor: String) {
         _uiState.update { it.copy(selectedVendor = vendor) }
-        regenerateMac()
+        regenerateAllMacs()
     }
 
-    fun regenerateMac() {
+    /**
+     * Generate all three related MAC addresses (WAN, 2.4GHz, 5GHz) from the same OUI
+     */
+    fun regenerateAllMacs() {
+        val macs = RouterMacOui.generateRelatedMacs(_uiState.value.selectedVendor, 3)
+        _uiState.update {
+            it.copy(
+                wanMac = macs[0],
+                radio0Mac = macs[1],
+                radio1Mac = macs[2],
+                macError = null
+            )
+        }
+    }
+
+    fun regenerateWanMac() {
         val mac = RouterMacOui.generateRandomMacForVendor(_uiState.value.selectedVendor)
             ?: RouterMacOui.generateRandomMac()
-        _uiState.update { it.copy(generatedMac = mac, macError = null) }
+        _uiState.update { it.copy(wanMac = mac, macError = null) }
     }
 
-    fun updateManualMac(mac: String) {
+    fun regenerateRadio0Mac() {
+        val mac = RouterMacOui.generateRandomMacForVendor(_uiState.value.selectedVendor)
+            ?: RouterMacOui.generateRandomMac()
+        _uiState.update { it.copy(radio0Mac = mac, macError = null) }
+    }
+
+    fun regenerateRadio1Mac() {
+        val mac = RouterMacOui.generateRandomMacForVendor(_uiState.value.selectedVendor)
+            ?: RouterMacOui.generateRandomMac()
+        _uiState.update { it.copy(radio1Mac = mac, macError = null) }
+    }
+
+    fun updateManualWanMac(mac: String) {
         val error = if (mac.isNotBlank() && !RouterMacOui.isValidMacFormat(mac)) {
             "Invalid MAC format (XX:XX:XX:XX:XX:XX)"
         } else null
-        _uiState.update { it.copy(generatedMac = mac.uppercase(), macError = error) }
+        _uiState.update { it.copy(wanMac = mac.uppercase(), macError = error) }
+    }
+
+    fun updateManualRadio0Mac(mac: String) {
+        val error = if (mac.isNotBlank() && !RouterMacOui.isValidMacFormat(mac)) {
+            "Invalid MAC format (XX:XX:XX:XX:XX:XX)"
+        } else null
+        _uiState.update { it.copy(radio0Mac = mac.uppercase(), macError = error) }
+    }
+
+    fun updateManualRadio1Mac(mac: String) {
+        val error = if (mac.isNotBlank() && !RouterMacOui.isValidMacFormat(mac)) {
+            "Invalid MAC format (XX:XX:XX:XX:XX:XX)"
+        } else null
+        _uiState.update { it.copy(radio1Mac = mac.uppercase(), macError = error) }
     }
 
     fun toggleWirelessMacEnabled() {
         _uiState.update { it.copy(wirelessMacEnabled = !it.wirelessMacEnabled) }
-    }
-
-    fun regenerateWirelessMac() {
-        val mac = RouterMacOui.generateRandomMacForVendor(_uiState.value.selectedVendor)
-            ?: RouterMacOui.generateRandomMac()
-        _uiState.update { it.copy(wirelessMac = mac) }
     }
 
     // Hostname Settings
@@ -268,6 +346,63 @@ class ConfigurationSettingsViewModel @Inject constructor(
         _uiState.update { it.copy(newImei = partialImei + checkDigit, imeiError = null) }
     }
 
+    fun selectBlueMerleSource(source: BlueMerleSource) {
+        _uiState.update { it.copy(blueMerleSource = source, blueMerleFetchedVersion = null) }
+
+        // Auto-fetch version if GitHub Latest is selected
+        if (source == BlueMerleSource.GITHUB_LATEST) {
+            fetchBlueMerleVersion()
+        }
+    }
+
+    fun updateBlueMerleVersion(version: String) {
+        _uiState.update { it.copy(blueMerleVersion = version) }
+    }
+
+    /**
+     * Fetches the latest BlueMerle version from GitHub
+     */
+    fun fetchBlueMerleVersion() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(blueMerleFetching = true) }
+
+            try {
+                val source = _uiState.value.blueMerleSource
+                val version = if (source == BlueMerleSource.GITHUB_SPECIFIC) {
+                    _uiState.value.blueMerleVersion
+                } else {
+                    null
+                }
+
+                val releaseInfo = blueMerleInstaller.fetchReleaseInfo(
+                    source = when (source) {
+                        BlueMerleSource.OPKG -> BlueMerleInstaller.InstallSource.OPKG
+                        BlueMerleSource.GITHUB_LATEST -> BlueMerleInstaller.InstallSource.GITHUB_LATEST
+                        BlueMerleSource.GITHUB_SPECIFIC -> BlueMerleInstaller.InstallSource.GITHUB_SPECIFIC
+                    },
+                    version = version
+                )
+
+                _uiState.update {
+                    it.copy(
+                        blueMerleFetchedVersion = releaseInfo?.version,
+                        blueMerleFetching = false
+                    )
+                }
+
+                Timber.d("Fetched BlueMerle version: ${releaseInfo?.version}")
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to fetch BlueMerle version")
+                _uiState.update {
+                    it.copy(
+                        blueMerleFetchedVersion = null,
+                        blueMerleFetching = false
+                    )
+                }
+            }
+        }
+    }
+
     // Firmware Settings
     fun toggleUpgradeFirmware() {
         _uiState.update { it.copy(upgradeFirmware = !it.upgradeFirmware) }
@@ -317,9 +452,10 @@ class ConfigurationSettingsViewModel @Inject constructor(
             primaryDns = state.effectivePrimaryDns,
             secondaryDns = state.effectiveSecondaryDns,
             macRandomizationEnabled = state.macRandomizationEnabled,
-            wanMac = state.generatedMac,
+            wanMac = state.wanMac,
+            radio0Mac = state.radio0Mac,
+            radio1Mac = state.radio1Mac,
             wirelessMacEnabled = state.wirelessMacEnabled,
-            wirelessMac = state.wirelessMac,
             hostnameEnabled = state.hostnameEnabled,
             hostname = state.hostname,
             disableIpv6 = state.disableIpv6,
@@ -332,6 +468,8 @@ class ConfigurationSettingsViewModel @Inject constructor(
             vpnConfigPath = state.vpnConfigPath,
             vpnKillSwitch = state.vpnKillSwitch,
             installBlueMerle = state.installBlueMerle,
+            blueMerleSource = state.blueMerleSource.name,
+            blueMerleVersion = state.blueMerleFetchedVersion ?: state.blueMerleVersion,
             changeImei = state.changeImei,
             newImei = state.newImei,
             upgradeFirmware = state.upgradeFirmware,
@@ -350,9 +488,10 @@ class ConfigurationSettingsViewModel @Inject constructor(
             "primaryDns" to state.effectivePrimaryDns,
             "secondaryDns" to state.effectiveSecondaryDns,
             "macRandomizationEnabled" to state.macRandomizationEnabled,
-            "wanMac" to state.generatedMac,
+            "wanMac" to state.wanMac,
+            "radio0Mac" to state.radio0Mac,
+            "radio1Mac" to state.radio1Mac,
             "wirelessMacEnabled" to state.wirelessMacEnabled,
-            "wirelessMac" to state.wirelessMac,
             "hostnameEnabled" to state.hostnameEnabled,
             "hostname" to state.hostname,
             "disableIpv6" to state.disableIpv6,
