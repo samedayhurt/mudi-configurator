@@ -204,6 +204,12 @@ class ConfigurationSettingsViewModel @Inject constructor(
         // Radio MACs from router vendor (same OUI for both radios)
         val radioMacs = RouterMacOui.generateRelatedMacs(_uiState.value.wirelessMacVendor, 2)
 
+        // Safety check for radio MACs
+        if (radioMacs.size < 2) {
+            _uiState.update { it.copy(macError = "Failed to generate radio MACs") }
+            return
+        }
+
         _uiState.update {
             it.copy(
                 wanMac = wanMac,
@@ -228,6 +234,13 @@ class ConfigurationSettingsViewModel @Inject constructor(
      */
     fun regenerateRadioMacs() {
         val macs = RouterMacOui.generateRelatedMacs(_uiState.value.wirelessMacVendor, 2)
+
+        // Safety check for radio MACs
+        if (macs.size < 2) {
+            _uiState.update { it.copy(macError = "Failed to generate radio MACs") }
+            return
+        }
+
         _uiState.update {
             it.copy(
                 radio0Mac = macs[0],

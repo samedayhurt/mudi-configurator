@@ -203,7 +203,8 @@ data class ConfigurationSettingsState(
             if (disableIpv6) features.add("IPv6 Disable")
             if (ttlBypassEnabled) features.add("TTL Bypass")
             if (removeGlCloud || removeGlMqtt || removeGlRtty || removeGlTraffic ||
-                removeGlBigdata || removeGlUpload || removeGlSdk4Cloud || removeGlDdns) {
+                removeGlBigdata || removeGlUpload || removeGlSdk4Cloud || removeGlDdns ||
+                removeGlS2s || removeGlTertf || removeGlGps || removeGlSiderouter) {
                 features.add("Package Removal")
             }
             if (vpnProtocol != VpnProtocol.NONE) features.add("VPN")

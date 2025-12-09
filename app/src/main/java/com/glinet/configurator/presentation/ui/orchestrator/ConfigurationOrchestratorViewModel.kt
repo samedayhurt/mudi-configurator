@@ -1085,9 +1085,11 @@ EOFTTL""")
             }
             logSuccess("Firmware image verified successfully")
         } catch (e: Exception) {
-            if (!e.message?.contains("exit")!!) {
-                logInfo("Verification check skipped (may not be available on this firmware)")
+            // Skip verification errors (command may not exist on older firmware)
+            if (e.message?.contains("Invalid firmware") == true) {
+                throw e // Re-throw our own exception
             }
+            logInfo("Verification check skipped (may not be available on this firmware)")
         }
 
         // Step 5: Warn user about impending reboot
