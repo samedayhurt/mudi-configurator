@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.NetworkWifi
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.Smartphone
@@ -250,11 +251,18 @@ fun ConfigurationSettingsScreen(
                 enabled = uiState.macRandomizationEnabled,
                 onToggle = viewModel::toggleMacRandomization
             ) {
+                // WAN MAC Vendor - uses client device OUIs (iPhone, laptop, etc.)
+                Text(
+                    text = "WAN MAC (appears as client device to upstream)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 VendorDropdown(
-                    selectedVendor = uiState.selectedVendor,
-                    vendors = uiState.availableVendors,
-                    onVendorSelected = viewModel::selectVendor,
-                    enabled = uiState.macRandomizationEnabled
+                    selectedVendor = uiState.wanMacVendor,
+                    vendors = uiState.availableClientDeviceVendors,
+                    onVendorSelected = viewModel::selectWanMacVendor,
+                    enabled = uiState.macRandomizationEnabled,
+                    label = "WAN Device Type (iPhone, laptop, etc.)"
                 )
 
                 // WAN MAC Address
@@ -268,7 +276,7 @@ fun ConfigurationSettingsScreen(
                         label = { Text("WAN MAC Address") },
                         modifier = Modifier.weight(1f),
                         isError = uiState.macError != null,
-                        supportingText = uiState.macError?.let { { Text(it) } },
+                        supportingText = { Text("Mimics ${uiState.wanMacVendor} device") },
                         enabled = uiState.macRandomizationEnabled,
                         singleLine = true
                     )
@@ -279,6 +287,8 @@ fun ConfigurationSettingsScreen(
                         Icon(Icons.Default.Refresh, "Generate new WAN MAC")
                     }
                 }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -293,6 +303,20 @@ fun ConfigurationSettingsScreen(
                 }
 
                 if (uiState.wirelessMacEnabled && uiState.macRandomizationEnabled) {
+                    // Wireless MAC Vendor - uses router/AP OUIs
+                    Text(
+                        text = "Wireless Radio MACs (your WiFi network)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    VendorDropdown(
+                        selectedVendor = uiState.wirelessMacVendor,
+                        vendors = uiState.availableRouterVendors,
+                        onVendorSelected = viewModel::selectWirelessMacVendor,
+                        enabled = uiState.macRandomizationEnabled,
+                        label = "Router/AP Vendor"
+                    )
+
                     // 2.4GHz Radio MAC
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -346,7 +370,103 @@ fun ConfigurationSettingsScreen(
                             contentDescription = null,
                             modifier = Modifier.padding(end = 8.dp)
                         )
-                        Text("Regenerate All MACs from Same OUI")
+                        Text("Regenerate All MACs")
+                    }
+                }
+            }
+
+            // Radio Settings Section
+            SettingsSection(
+                title = "Radio Settings",
+                icon = Icons.Default.SettingsInputAntenna,
+                enabled = true,
+                onToggle = null
+            ) {
+                Text(
+                    text = "Control wireless radio power and enable/disable radios",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // 2.4GHz Radio
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "2.4 GHz Radio (radio0)",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Switch(
+                                checked = uiState.radio0Enabled,
+                                onCheckedChange = { viewModel.toggleRadio0Enabled() }
+                            )
+                        }
+
+                        if (uiState.radio0Enabled) {
+                            Text(
+                                text = "TX Power Level",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            TxPowerSelector(
+                                selectedLevel = uiState.radio0TxPower,
+                                onLevelSelected = viewModel::selectRadio0TxPower
+                            )
+                        }
+                    }
+                }
+
+                // 5GHz Radio
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "5 GHz Radio (radio1)",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Switch(
+                                checked = uiState.radio1Enabled,
+                                onCheckedChange = { viewModel.toggleRadio1Enabled() }
+                            )
+                        }
+
+                        if (uiState.radio1Enabled) {
+                            Text(
+                                text = "TX Power Level",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            TxPowerSelector(
+                                selectedLevel = uiState.radio1TxPower,
+                                onLevelSelected = viewModel::selectRadio1TxPower
+                            )
+                        }
                     }
                 }
             }
@@ -427,6 +547,73 @@ fun ConfigurationSettingsScreen(
                         checked = uiState.installLuci,
                         onCheckedChange = { viewModel.toggleInstallLuci() }
                     )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                // TTL Bypass Section
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Enable TTL modification")
+                        Text(
+                            text = "Bypass carrier tethering detection",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = uiState.ttlBypassEnabled,
+                        onCheckedChange = { viewModel.toggleTtlBypass() }
+                    )
+                }
+
+                if (uiState.ttlBypassEnabled) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "What is TTL modification?",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Mobile carriers detect tethering by checking TTL (Time To Live) values. " +
+                                        "Packets from your device typically have TTL 64. When packets pass through " +
+                                        "your router, TTL decrements by 1. Setting outgoing TTL to 65 makes tethered " +
+                                        "traffic appear as if it's coming directly from your device (65 - 1 = 64 at carrier).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                            OutlinedTextField(
+                                value = uiState.ttlValue.toString(),
+                                onValueChange = { newValue ->
+                                    newValue.toIntOrNull()?.let { viewModel.updateTtlValue(it) }
+                                },
+                                label = { Text("TTL Value") },
+                                modifier = Modifier.fillMaxWidth(),
+                                supportingText = {
+                                    Text("Default: 65 (recommended for most carriers)")
+                                },
+                                singleLine = true
+                            )
+                        }
+                    }
                 }
             }
 
@@ -783,7 +970,8 @@ fun VendorDropdown(
     selectedVendor: String,
     vendors: List<String>,
     onVendorSelected: (String) -> Unit,
-    enabled: Boolean
+    enabled: Boolean,
+    label: String = "MAC Vendor (OUI)"
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -795,7 +983,7 @@ fun VendorDropdown(
             value = selectedVendor,
             onValueChange = {},
             readOnly = true,
-            label = { Text("MAC Vendor (OUI)") },
+            label = { Text(label) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -916,6 +1104,52 @@ fun BlueMerleSourceDropdown(
                         expanded = false
                     }
                 )
+            }
+        }
+    }
+}
+
+/**
+ * TX Power level selector with segmented buttons.
+ */
+@Composable
+fun TxPowerSelector(
+    selectedLevel: TxPowerLevel,
+    onLevelSelected: (TxPowerLevel) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        TxPowerLevel.entries.forEach { level ->
+            OutlinedButton(
+                onClick = { onLevelSelected(level) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                colors = if (level == selectedLevel) {
+                    androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    )
+                } else {
+                    androidx.compose.material3.ButtonDefaults.outlinedButtonColors()
+                }
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = when (level) {
+                            TxPowerLevel.LOW -> "Low"
+                            TxPowerLevel.MEDIUM -> "Med"
+                            TxPowerLevel.HIGH -> "High"
+                        },
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Text(
+                        text = "${level.dbm} dBm",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
     }

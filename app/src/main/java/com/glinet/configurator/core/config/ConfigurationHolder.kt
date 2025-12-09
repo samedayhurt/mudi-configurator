@@ -82,6 +82,12 @@ data class RouterConfiguration(
     val radio1Mac: String = "",  // 5GHz radio MAC
     val wirelessMacEnabled: Boolean = false,
 
+    // Radio Settings
+    val radio0Enabled: Boolean = true,   // 2.4GHz radio enable/disable
+    val radio1Enabled: Boolean = true,   // 5GHz radio enable/disable
+    val radio0TxPower: Int = 17,         // 2.4GHz TX power in dBm
+    val radio1TxPower: Int = 17,         // 5GHz TX power in dBm
+
     // Hostname Settings
     val hostnameEnabled: Boolean = false,
     val hostname: String = "",
@@ -90,6 +96,8 @@ data class RouterConfiguration(
     val disableIpv6: Boolean = false,
     val installLuci: Boolean = false,
     val blockInboundWan: Boolean = false,
+    val ttlBypassEnabled: Boolean = false,
+    val ttlValue: Int = 65,
 
     // Package Removal
     val removeCloudPackage: Boolean = false,
@@ -131,11 +139,17 @@ data class RouterConfiguration(
                 radio0Mac = map["radio0Mac"] as? String ?: "",
                 radio1Mac = map["radio1Mac"] as? String ?: "",
                 wirelessMacEnabled = map["wirelessMacEnabled"] as? Boolean ?: false,
+                radio0Enabled = map["radio0Enabled"] as? Boolean ?: true,
+                radio1Enabled = map["radio1Enabled"] as? Boolean ?: true,
+                radio0TxPower = map["radio0TxPower"] as? Int ?: 17,
+                radio1TxPower = map["radio1TxPower"] as? Int ?: 17,
                 hostnameEnabled = map["hostnameEnabled"] as? Boolean ?: false,
                 hostname = map["hostname"] as? String ?: "",
                 disableIpv6 = map["disableIpv6"] as? Boolean ?: false,
                 installLuci = map["installLuci"] as? Boolean ?: false,
                 blockInboundWan = map["blockInboundWan"] as? Boolean ?: false,
+                ttlBypassEnabled = map["ttlBypassEnabled"] as? Boolean ?: false,
+                ttlValue = map["ttlValue"] as? Int ?: 65,
                 removeCloudPackage = map["removeCloudPackage"] as? Boolean ?: false,
                 removeDdnsPackage = map["removeDdnsPackage"] as? Boolean ?: false,
                 removeMqttPackage = map["removeMqttPackage"] as? Boolean ?: false,

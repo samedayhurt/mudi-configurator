@@ -55,7 +55,9 @@ class ConfigurationSettingsViewModel @Inject constructor(
                 dnsEnabled = config.dnsEnabled,
                 disableIpv6 = config.disableIpv6,
                 blockInboundWan = config.blockInboundWan,
-                installLuci = config.installLuci
+                installLuci = config.installLuci,
+                ttlBypassEnabled = config.ttlBypassEnabled,
+                ttlValue = config.ttlValue
             )
         }
 
@@ -175,40 +177,74 @@ class ConfigurationSettingsViewModel @Inject constructor(
         _uiState.update { it.copy(macRandomizationEnabled = !it.macRandomizationEnabled) }
     }
 
-    fun selectVendor(vendor: String) {
-        _uiState.update { it.copy(selectedVendor = vendor) }
-        regenerateAllMacs()
+    /**
+     * Select vendor for WAN MAC (client device OUIs like iPhone, laptop, etc.)
+     */
+    fun selectWanMacVendor(vendor: String) {
+        _uiState.update { it.copy(wanMacVendor = vendor) }
+        regenerateWanMac()
     }
 
     /**
-     * Generate all three related MAC addresses (WAN, 2.4GHz, 5GHz) from the same OUI
+     * Select vendor for wireless radio MACs (router/AP OUIs)
+     */
+    fun selectWirelessMacVendor(vendor: String) {
+        _uiState.update { it.copy(wirelessMacVendor = vendor) }
+        regenerateRadioMacs()
+    }
+
+    /**
+     * Generate all MAC addresses - WAN uses client device OUI, radios use router OUI
      */
     fun regenerateAllMacs() {
-        val macs = RouterMacOui.generateRelatedMacs(_uiState.value.selectedVendor, 3)
+        // WAN MAC from client device vendor (for captive portal compatibility)
+        val wanMac = RouterMacOui.generateClientDeviceMacForVendor(_uiState.value.wanMacVendor)
+            ?: RouterMacOui.generateClientDeviceMac()
+
+        // Radio MACs from router vendor (same OUI for both radios)
+        val radioMacs = RouterMacOui.generateRelatedMacs(_uiState.value.wirelessMacVendor, 2)
+
         _uiState.update {
             it.copy(
-                wanMac = macs[0],
-                radio0Mac = macs[1],
-                radio1Mac = macs[2],
+                wanMac = wanMac,
+                radio0Mac = radioMacs[0],
+                radio1Mac = radioMacs[1],
                 macError = null
             )
         }
     }
 
+    /**
+     * Regenerate only the WAN MAC using client device OUI
+     */
     fun regenerateWanMac() {
-        val mac = RouterMacOui.generateRandomMacForVendor(_uiState.value.selectedVendor)
-            ?: RouterMacOui.generateRandomMac()
+        val mac = RouterMacOui.generateClientDeviceMacForVendor(_uiState.value.wanMacVendor)
+            ?: RouterMacOui.generateClientDeviceMac()
         _uiState.update { it.copy(wanMac = mac, macError = null) }
     }
 
+    /**
+     * Regenerate both radio MACs from the same router OUI
+     */
+    fun regenerateRadioMacs() {
+        val macs = RouterMacOui.generateRelatedMacs(_uiState.value.wirelessMacVendor, 2)
+        _uiState.update {
+            it.copy(
+                radio0Mac = macs[0],
+                radio1Mac = macs[1],
+                macError = null
+            )
+        }
+    }
+
     fun regenerateRadio0Mac() {
-        val mac = RouterMacOui.generateRandomMacForVendor(_uiState.value.selectedVendor)
+        val mac = RouterMacOui.generateRandomMacForVendor(_uiState.value.wirelessMacVendor)
             ?: RouterMacOui.generateRandomMac()
         _uiState.update { it.copy(radio0Mac = mac, macError = null) }
     }
 
     fun regenerateRadio1Mac() {
-        val mac = RouterMacOui.generateRandomMacForVendor(_uiState.value.selectedVendor)
+        val mac = RouterMacOui.generateRandomMacForVendor(_uiState.value.wirelessMacVendor)
             ?: RouterMacOui.generateRandomMac()
         _uiState.update { it.copy(radio1Mac = mac, macError = null) }
     }
@@ -236,6 +272,23 @@ class ConfigurationSettingsViewModel @Inject constructor(
 
     fun toggleWirelessMacEnabled() {
         _uiState.update { it.copy(wirelessMacEnabled = !it.wirelessMacEnabled) }
+    }
+
+    // Radio Settings
+    fun toggleRadio0Enabled() {
+        _uiState.update { it.copy(radio0Enabled = !it.radio0Enabled) }
+    }
+
+    fun toggleRadio1Enabled() {
+        _uiState.update { it.copy(radio1Enabled = !it.radio1Enabled) }
+    }
+
+    fun selectRadio0TxPower(level: TxPowerLevel) {
+        _uiState.update { it.copy(radio0TxPower = level) }
+    }
+
+    fun selectRadio1TxPower(level: TxPowerLevel) {
+        _uiState.update { it.copy(radio1TxPower = level) }
     }
 
     // Hostname Settings
@@ -285,6 +338,15 @@ class ConfigurationSettingsViewModel @Inject constructor(
 
     fun toggleBlockInboundWan() {
         _uiState.update { it.copy(blockInboundWan = !it.blockInboundWan) }
+    }
+
+    fun toggleTtlBypass() {
+        _uiState.update { it.copy(ttlBypassEnabled = !it.ttlBypassEnabled) }
+    }
+
+    fun updateTtlValue(value: Int) {
+        val clampedValue = value.coerceIn(1, 255)
+        _uiState.update { it.copy(ttlValue = clampedValue) }
     }
 
     // Package Removal
@@ -456,11 +518,17 @@ class ConfigurationSettingsViewModel @Inject constructor(
             radio0Mac = state.radio0Mac,
             radio1Mac = state.radio1Mac,
             wirelessMacEnabled = state.wirelessMacEnabled,
+            radio0Enabled = state.radio0Enabled,
+            radio1Enabled = state.radio1Enabled,
+            radio0TxPower = state.radio0TxPower.dbm,
+            radio1TxPower = state.radio1TxPower.dbm,
             hostnameEnabled = state.hostnameEnabled,
             hostname = state.hostname,
             disableIpv6 = state.disableIpv6,
             installLuci = state.installLuci,
             blockInboundWan = state.blockInboundWan,
+            ttlBypassEnabled = state.ttlBypassEnabled,
+            ttlValue = state.ttlValue,
             removeCloudPackage = state.removeCloudPackage,
             removeDdnsPackage = state.removeDdnsPackage,
             removeMqttPackage = state.removeMqttPackage,
@@ -492,11 +560,17 @@ class ConfigurationSettingsViewModel @Inject constructor(
             "radio0Mac" to state.radio0Mac,
             "radio1Mac" to state.radio1Mac,
             "wirelessMacEnabled" to state.wirelessMacEnabled,
+            "radio0Enabled" to state.radio0Enabled,
+            "radio1Enabled" to state.radio1Enabled,
+            "radio0TxPower" to state.radio0TxPower.dbm,
+            "radio1TxPower" to state.radio1TxPower.dbm,
             "hostnameEnabled" to state.hostnameEnabled,
             "hostname" to state.hostname,
             "disableIpv6" to state.disableIpv6,
             "installLuci" to state.installLuci,
             "blockInboundWan" to state.blockInboundWan,
+            "ttlBypassEnabled" to state.ttlBypassEnabled,
+            "ttlValue" to state.ttlValue,
             "removeCloudPackage" to state.removeCloudPackage,
             "removeDdnsPackage" to state.removeDdnsPackage,
             "removeMqttPackage" to state.removeMqttPackage,

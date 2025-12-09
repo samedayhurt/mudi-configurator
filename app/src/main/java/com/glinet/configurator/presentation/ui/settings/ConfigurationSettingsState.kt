@@ -49,6 +49,15 @@ enum class BlueMerleSource(val displayName: String) {
 }
 
 /**
+ * TX power level options for wireless radios
+ */
+enum class TxPowerLevel(val dbm: Int, val label: String) {
+    LOW(10, "Low (10 dBm)"),
+    MEDIUM(17, "Medium (17 dBm)"),
+    HIGH(20, "High (20 dBm)")
+}
+
+/**
  * UI State for Configuration Settings screen.
  */
 data class ConfigurationSettingsState(
@@ -66,11 +75,22 @@ data class ConfigurationSettingsState(
 
     // MAC Address Settings
     val macRandomizationEnabled: Boolean = true,
-    val selectedVendor: String = "Ubiquiti Networks",
+    val wanMacVendor: String = "Apple",  // Client device vendor for WAN (for hotel hotspot compatibility)
+    val wirelessMacVendor: String = "Ubiquiti Networks",  // Router vendor for wireless interfaces
     val wanMac: String = "",
     val radio0Mac: String = "",  // 2.4GHz radio MAC
     val radio1Mac: String = "",  // 5GHz radio MAC
     val wirelessMacEnabled: Boolean = true,
+
+    // Available vendors for MAC selection
+    val availableClientDeviceVendors: List<String> = RouterMacOui.clientDeviceVendors,
+    val availableRouterVendors: List<String> = RouterMacOui.vendors,
+
+    // Radio Settings
+    val radio0Enabled: Boolean = true,  // 2.4GHz enabled by default
+    val radio1Enabled: Boolean = true,  // 5GHz enabled by default
+    val radio0TxPower: TxPowerLevel = TxPowerLevel.MEDIUM,
+    val radio1TxPower: TxPowerLevel = TxPowerLevel.MEDIUM,
 
     // Hostname Settings
     val hostnameEnabled: Boolean = true,
@@ -80,6 +100,8 @@ data class ConfigurationSettingsState(
     val disableIpv6: Boolean = true,
     val installLuci: Boolean = false,
     val blockInboundWan: Boolean = true,
+    val ttlBypassEnabled: Boolean = false,
+    val ttlValue: Int = 65,
 
     // Package Removal
     val removeCloudPackage: Boolean = true,
@@ -105,9 +127,6 @@ data class ConfigurationSettingsState(
     // Firmware Settings
     val upgradeFirmware: Boolean = false,
     val firmwareUrl: String = "",
-
-    // Available vendors for MAC selection
-    val availableVendors: List<String> = RouterMacOui.vendors,
 
     // Validation errors
     val ssidError: String? = null,
@@ -154,6 +173,7 @@ data class ConfigurationSettingsState(
             if (macRandomizationEnabled) features.add("MAC")
             if (hostnameEnabled) features.add("Hostname")
             if (disableIpv6) features.add("IPv6 Disable")
+            if (ttlBypassEnabled) features.add("TTL Bypass")
             if (removeCloudPackage || removeDdnsPackage || removeMqttPackage) features.add("Package Removal")
             if (vpnProtocol != VpnProtocol.NONE) features.add("VPN")
             if (installBlueMerle) features.add("BlueMerle")

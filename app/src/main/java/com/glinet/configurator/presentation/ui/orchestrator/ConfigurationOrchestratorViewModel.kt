@@ -234,6 +234,15 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
             ))
         }
 
+        // Radio settings (enable/disable and TX power)
+        if (config != null && (!config.radio0Enabled || !config.radio1Enabled || config.radio0TxPower != 17 || config.radio1TxPower != 17)) {
+            steps.add(ConfigurationStep(
+                id = "radio",
+                title = "Configure Radio Settings",
+                description = "Setting TX power and radio enable/disable..."
+            ))
+        }
+
         // Hostname configuration
         if (config?.hostnameEnabled == true) {
             steps.add(ConfigurationStep(
@@ -258,6 +267,15 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
                 id = "firewall",
                 title = "Configure Firewall",
                 description = "Applying security rules..."
+            ))
+        }
+
+        // TTL bypass configuration
+        if (config?.ttlBypassEnabled == true) {
+            steps.add(ConfigurationStep(
+                id = "ttl",
+                title = "Configure TTL Bypass",
+                description = "Setting up hotspot detection bypass..."
             ))
         }
 
@@ -492,9 +510,11 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
             "connection" -> executeConnectionStep()
             "network" -> executeNetworkStep(config)
             "mac" -> executeMacStep(config)
+            "radio" -> executeRadioStep(config)
             "hostname" -> executeHostnameStep(config)
             "dns" -> executeDnsStep(config)
             "firewall" -> executeFirewallStep(config)
+            "ttl" -> executeTtlStep(config)
             "packages" -> executePackageRemovalStep(config)
             "luci" -> executeLuciStep()
             "bluemerle" -> executeBlueMerleStep(config)
@@ -615,6 +635,57 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
         runCommand("uci commit wireless")
     }
 
+    private suspend fun executeRadioStep(config: RouterConfiguration?) {
+        config ?: return
+        logInfo("Configuring radio settings...")
+
+        // Configure 2.4GHz radio (radio0)
+        logInfo("Configuring 2.4GHz radio (radio0)...")
+
+        // Enable/disable radio0
+        if (!config.radio0Enabled) {
+            runCommand("uci set wireless.radio0.disabled='1'")
+            logSuccess("2.4GHz radio disabled")
+        } else {
+            runCommand("uci set wireless.radio0.disabled='0'")
+            logSuccess("2.4GHz radio enabled")
+
+            // Set TX power for radio0
+            runCommand("uci set wireless.radio0.txpower='${config.radio0TxPower}'")
+            logSuccess("2.4GHz TX power set to ${config.radio0TxPower} dBm")
+        }
+
+        // Configure 5GHz radio (radio1) - may not exist on all devices
+        logInfo("Configuring 5GHz radio (radio1)...")
+        try {
+            // Check if radio1 exists
+            val radio1Exists = runCommandSilent("uci get wireless.radio1 2>/dev/null && echo 'exists' || echo 'not_found'")
+
+            if (radio1Exists.contains("exists") || !radio1Exists.contains("not_found")) {
+                // Enable/disable radio1
+                if (!config.radio1Enabled) {
+                    runCommand("uci set wireless.radio1.disabled='1'")
+                    logSuccess("5GHz radio disabled")
+                } else {
+                    runCommand("uci set wireless.radio1.disabled='0'")
+                    logSuccess("5GHz radio enabled")
+
+                    // Set TX power for radio1
+                    runCommand("uci set wireless.radio1.txpower='${config.radio1TxPower}'")
+                    logSuccess("5GHz TX power set to ${config.radio1TxPower} dBm")
+                }
+            } else {
+                logInfo("5GHz radio (radio1) not available on this device")
+            }
+        } catch (e: Exception) {
+            logInfo("5GHz radio configuration skipped - may not be available")
+        }
+
+        // Commit wireless changes
+        runCommand("uci commit wireless")
+        logSuccess("Radio settings committed")
+    }
+
     private suspend fun executeHostnameStep(config: RouterConfiguration?) {
         config ?: return
         logInfo("Configuring hostname...")
@@ -677,6 +748,97 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
         } catch (e: Exception) {
             // dhcp config may not need committing
         }
+    }
+
+    private suspend fun executeTtlStep(config: RouterConfiguration?) {
+        config ?: return
+        logInfo("Configuring TTL modification for hotspot bypass...")
+
+        val ttlValue = config.ttlValue
+
+        // Check if iptables-mod-ipopt is installed
+        logInfo("Checking for iptables-mod-ipopt package...")
+        val ipoptCheck = runCommandSilent("opkg list-installed | grep iptables-mod-ipopt || echo 'not_found'")
+
+        if (ipoptCheck.contains("not_found")) {
+            logInfo("Installing iptables-mod-ipopt package...")
+            runCommand("opkg update")
+            runCommand("opkg install iptables-mod-ipopt")
+            logSuccess("iptables-mod-ipopt installed successfully")
+        } else {
+            logSuccess("iptables-mod-ipopt already installed")
+        }
+
+        // Remove existing TTL rules if any
+        logInfo("Removing any existing TTL rules...")
+        try {
+            runCommand("uci delete firewall.ttl_include 2>/dev/null || true")
+            runCommand("rm -f /etc/firewall.ttl 2>/dev/null || true")
+        } catch (e: Exception) {
+            logInfo("No existing TTL rules to remove")
+        }
+
+        // Create firewall include script
+        logInfo("Creating TTL modification script...")
+        val ttlScript = """
+#!/bin/sh
+# TTL modification for hotspot bypass
+# This makes tethered traffic appear as if coming directly from device
+
+# Clear existing TTL rules
+iptables -t mangle -D POSTROUTING -j TTL --ttl-set $ttlValue 2>/dev/null
+ip6tables -t mangle -D POSTROUTING -j HL --hl-set $ttlValue 2>/dev/null
+
+# Apply new TTL rules for IPv4
+iptables -t mangle -A POSTROUTING -j TTL --ttl-set $ttlValue
+
+# Apply new HL (Hop Limit) rules for IPv6
+ip6tables -t mangle -A POSTROUTING -j HL --hl-set $ttlValue
+
+exit 0
+""".trimIndent()
+
+        // Write the script using heredoc
+        runCommand("""cat > /etc/firewall.ttl << 'EOFTTL'
+$ttlScript
+EOFTTL""")
+        logOutput("TTL script created at /etc/firewall.ttl")
+
+        // Make script executable
+        runCommand("chmod +x /etc/firewall.ttl")
+        logSuccess("TTL script is executable")
+
+        // Add firewall include using UCI
+        logInfo("Configuring firewall to include TTL script...")
+        runCommand("uci add firewall include")
+        runCommand("uci set firewall.@include[-1].path='/etc/firewall.ttl'")
+        runCommand("uci set firewall.@include[-1].reload='1'")
+        runCommand("uci set firewall.@include[-1].enabled='1'")
+        runCommand("uci commit firewall")
+        logSuccess("Firewall configuration updated")
+
+        // Apply TTL rules immediately
+        logInfo("Applying TTL rules...")
+        runCommand("/etc/firewall.ttl")
+        logSuccess("TTL rules applied")
+
+        // Verify TTL rules
+        logInfo("Verifying TTL rules...")
+        val ipv4Check = runCommandSilent("iptables -t mangle -L POSTROUTING | grep -i ttl || echo 'not_found'")
+        if (!ipv4Check.contains("not_found")) {
+            logSuccess("IPv4 TTL rules verified: TTL set to $ttlValue")
+        } else {
+            logError("Warning: IPv4 TTL rules may not be active")
+        }
+
+        val ipv6Check = runCommandSilent("ip6tables -t mangle -L POSTROUTING | grep -i hl || echo 'not_found'")
+        if (!ipv6Check.contains("not_found")) {
+            logSuccess("IPv6 HL rules verified: HL set to $ttlValue")
+        } else {
+            logInfo("IPv6 HL rules not found (IPv6 may be disabled)")
+        }
+
+        logSuccess("TTL bypass configuration completed")
     }
 
     private suspend fun executePackageRemovalStep(config: RouterConfiguration?) {
@@ -961,6 +1123,75 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
                 passCount++
             } else {
                 logError("[FAIL] WAN Input Policy: expected DROP, got $input")
+                failCount++
+            }
+        }
+
+        // Verify radio settings
+        if (!config.radio0Enabled || !config.radio1Enabled || config.radio0TxPower != 17 || config.radio1TxPower != 17) {
+            logInfo("Checking radio settings...")
+
+            // Check radio0
+            val radio0Disabled = runCommandSilent("uci get wireless.radio0.disabled 2>/dev/null || echo '0'")
+            val expectedRadio0 = if (config.radio0Enabled) "0" else "1"
+            if (verifyValue("2.4GHz Radio Disabled", expectedRadio0, radio0Disabled.trim())) passCount++ else failCount++
+
+            if (config.radio0Enabled) {
+                val radio0TxPower = runCommandSilent("uci get wireless.radio0.txpower 2>/dev/null || echo '17'")
+                if (verifyValue("2.4GHz TX Power", config.radio0TxPower.toString(), radio0TxPower.trim())) passCount++ else failCount++
+            }
+
+            // Check radio1 (may not exist)
+            try {
+                val radio1Check = runCommandSilent("uci get wireless.radio1 2>/dev/null && echo 'exists' || echo 'not_found'")
+                if (!radio1Check.contains("not_found")) {
+                    val radio1Disabled = runCommandSilent("uci get wireless.radio1.disabled 2>/dev/null || echo '0'")
+                    val expectedRadio1 = if (config.radio1Enabled) "0" else "1"
+                    if (verifyValue("5GHz Radio Disabled", expectedRadio1, radio1Disabled.trim())) passCount++ else failCount++
+
+                    if (config.radio1Enabled) {
+                        val radio1TxPower = runCommandSilent("uci get wireless.radio1.txpower 2>/dev/null || echo '17'")
+                        if (verifyValue("5GHz TX Power", config.radio1TxPower.toString(), radio1TxPower.trim())) passCount++ else failCount++
+                    }
+                } else {
+                    logInfo("[SKIP] 5GHz radio not available on this device")
+                }
+            } catch (e: Exception) {
+                logInfo("[SKIP] 5GHz radio verification skipped")
+            }
+        }
+
+        // Verify TTL bypass
+        if (config.ttlBypassEnabled) {
+            logInfo("Checking TTL bypass configuration...")
+
+            // Check if firewall script exists
+            val scriptExists = runCommandSilent("test -f /etc/firewall.ttl && echo 'yes' || echo 'no'")
+            if (scriptExists.trim() == "yes") {
+                logSuccess("[PASS] TTL script exists at /etc/firewall.ttl")
+                passCount++
+            } else {
+                logError("[FAIL] TTL script not found at /etc/firewall.ttl")
+                failCount++
+            }
+
+            // Check if iptables-mod-ipopt is installed
+            val ipoptCheck = runCommandSilent("opkg list-installed | grep iptables-mod-ipopt || echo 'not_found'")
+            if (!ipoptCheck.contains("not_found")) {
+                logSuccess("[PASS] iptables-mod-ipopt package installed")
+                passCount++
+            } else {
+                logError("[FAIL] iptables-mod-ipopt package not installed")
+                failCount++
+            }
+
+            // Check iptables rules
+            val ttlRulesCheck = runCommandSilent("iptables -t mangle -L POSTROUTING | grep -i ttl || echo 'not_found'")
+            if (!ttlRulesCheck.contains("not_found")) {
+                logSuccess("[PASS] IPv4 TTL rules active")
+                passCount++
+            } else {
+                logError("[FAIL] IPv4 TTL rules not found")
                 failCount++
             }
         }
