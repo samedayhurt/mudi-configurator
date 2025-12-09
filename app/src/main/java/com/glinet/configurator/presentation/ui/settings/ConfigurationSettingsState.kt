@@ -49,6 +49,15 @@ enum class BlueMerleSource(val displayName: String) {
 }
 
 /**
+ * Firmware source options
+ */
+enum class FirmwareSource(val displayName: String) {
+    NONE("Don't upgrade firmware"),
+    URL("Download from URL"),
+    LOCAL_FILE("Upload local file")
+}
+
+/**
  * TX power level options for wireless radios
  */
 enum class TxPowerLevel(val dbm: Int, val label: String) {
@@ -127,6 +136,14 @@ data class ConfigurationSettingsState(
     // Firmware Settings
     val upgradeFirmware: Boolean = false,
     val firmwareUrl: String = "",
+    val firmwareSource: FirmwareSource = FirmwareSource.NONE,
+    val firmwareKeepConfig: Boolean = false,
+    val detectedRouterModel: String = "",
+    val currentFirmwareVersion: String = "",
+    val firmwareDownloadProgress: Int = 0,
+    val firmwareUploadProgress: Int = 0,
+    val firmwareStatusMessage: String? = null,
+    val isFetchingFirmwareInfo: Boolean = false,
 
     // Validation errors
     val ssidError: String? = null,

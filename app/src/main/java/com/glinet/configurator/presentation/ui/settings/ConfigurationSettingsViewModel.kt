@@ -474,6 +474,39 @@ class ConfigurationSettingsViewModel @Inject constructor(
         _uiState.update { it.copy(firmwareUrl = url) }
     }
 
+    fun selectFirmwareSource(source: FirmwareSource) {
+        _uiState.update {
+            it.copy(
+                firmwareSource = source,
+                upgradeFirmware = source != FirmwareSource.NONE
+            )
+        }
+    }
+
+    fun toggleFirmwareKeepConfig() {
+        _uiState.update { it.copy(firmwareKeepConfig = !it.firmwareKeepConfig) }
+    }
+
+    fun updateFirmwareStatus(message: String?) {
+        _uiState.update { it.copy(firmwareStatusMessage = message) }
+    }
+
+    fun updateFirmwareDownloadProgress(progress: Int) {
+        _uiState.update { it.copy(firmwareDownloadProgress = progress) }
+    }
+
+    fun updateFirmwareUploadProgress(progress: Int) {
+        _uiState.update { it.copy(firmwareUploadProgress = progress) }
+    }
+
+    fun updateDetectedRouterModel(model: String) {
+        _uiState.update { it.copy(detectedRouterModel = model) }
+    }
+
+    fun updateCurrentFirmwareVersion(version: String) {
+        _uiState.update { it.copy(currentFirmwareVersion = version) }
+    }
+
     // Validation helpers
     private fun isValidIp(ip: String): Boolean {
         val pattern = Regex("^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$")
@@ -541,7 +574,9 @@ class ConfigurationSettingsViewModel @Inject constructor(
             changeImei = state.changeImei,
             newImei = state.newImei,
             upgradeFirmware = state.upgradeFirmware,
-            firmwareUrl = state.firmwareUrl
+            firmwareUrl = state.firmwareUrl,
+            firmwareSource = state.firmwareSource.name,
+            firmwareKeepConfig = state.firmwareKeepConfig
         )
 
         configurationHolder.setConfiguration(config)
@@ -581,7 +616,9 @@ class ConfigurationSettingsViewModel @Inject constructor(
             "changeImei" to state.changeImei,
             "newImei" to state.newImei,
             "upgradeFirmware" to state.upgradeFirmware,
-            "firmwareUrl" to state.firmwareUrl
+            "firmwareUrl" to state.firmwareUrl,
+            "firmwareSource" to state.firmwareSource.name,
+            "firmwareKeepConfig" to state.firmwareKeepConfig
         )
     }
 }

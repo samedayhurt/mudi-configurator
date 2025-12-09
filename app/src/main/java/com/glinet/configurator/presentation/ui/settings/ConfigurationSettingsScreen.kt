@@ -24,7 +24,9 @@ import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -843,6 +845,128 @@ fun ConfigurationSettingsScreen(
                 }
             }
 
+            // Firmware Settings Section
+            SettingsSection(
+                title = "Firmware Upgrade",
+                icon = Icons.Default.SystemUpdate,
+                enabled = uiState.upgradeFirmware,
+                onToggle = viewModel::toggleUpgradeFirmware
+            ) {
+                // Warning message
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Firmware upgrade will reboot the router. Ensure stable power and do not interrupt the process.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+
+                // Firmware source dropdown
+                FirmwareSourceDropdown(
+                    selectedSource = uiState.firmwareSource,
+                    onSourceSelected = viewModel::selectFirmwareSource,
+                    enabled = uiState.upgradeFirmware
+                )
+
+                // Show URL input for URL source
+                if (uiState.firmwareSource == FirmwareSource.URL && uiState.upgradeFirmware) {
+                    OutlinedTextField(
+                        value = uiState.firmwareUrl,
+                        onValueChange = viewModel::updateFirmwareUrl,
+                        label = { Text("Firmware URL") },
+                        modifier = Modifier.fillMaxWidth(),
+                        supportingText = {
+                            Text("Direct download link to firmware .bin file")
+                        },
+                        placeholder = { Text("https://dl.gl-inet.com/firmware/...") },
+                        singleLine = true
+                    )
+                }
+
+                // Show detected router info if available
+                if (uiState.detectedRouterModel.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Detected Model:",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = uiState.detectedRouterModel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                if (uiState.currentFirmwareVersion.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Current Version:",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = uiState.currentFirmwareVersion,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                // Keep config option
+                if (uiState.upgradeFirmware && uiState.firmwareSource != FirmwareSource.NONE) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Keep Current Configuration")
+                            Text(
+                                text = "Preserve settings after upgrade (may cause issues with major version changes)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = uiState.firmwareKeepConfig,
+                            onCheckedChange = { viewModel.toggleFirmwareKeepConfig() }
+                        )
+                    }
+                }
+
+                // Show firmware status/progress if any
+                uiState.firmwareStatusMessage?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(80.dp)) // Space for bottom bar
         }
     }
@@ -1150,6 +1274,64 @@ fun TxPowerSelector(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Firmware source dropdown selector.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FirmwareSourceDropdown(
+    selectedSource: FirmwareSource,
+    onSourceSelected: (FirmwareSource) -> Unit,
+    enabled: Boolean
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { if (enabled) expanded = it }
+    ) {
+        OutlinedTextField(
+            value = selectedSource.displayName,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Firmware Source") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(),
+            enabled = enabled
+        )
+
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            FirmwareSource.entries.forEach { source ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(source.displayName)
+                            Text(
+                                text = when (source) {
+                                    FirmwareSource.NONE -> "Skip firmware upgrade"
+                                    FirmwareSource.URL -> "Download from a direct URL"
+                                    FirmwareSource.LOCAL_FILE -> "Upload from device storage"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    onClick = {
+                        onSourceSelected(source)
+                        expanded = false
+                    }
+                )
             }
         }
     }

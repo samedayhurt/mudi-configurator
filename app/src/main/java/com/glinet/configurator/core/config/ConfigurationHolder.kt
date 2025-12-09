@@ -119,7 +119,9 @@ data class RouterConfiguration(
 
     // Firmware Settings
     val upgradeFirmware: Boolean = false,
-    val firmwareUrl: String = ""
+    val firmwareUrl: String = "",
+    val firmwareSource: String = "NONE",
+    val firmwareKeepConfig: Boolean = false
 ) {
     companion object {
         /**
@@ -163,7 +165,9 @@ data class RouterConfiguration(
                 changeImei = map["changeImei"] as? Boolean ?: false,
                 newImei = map["newImei"] as? String ?: "",
                 upgradeFirmware = map["upgradeFirmware"] as? Boolean ?: false,
-                firmwareUrl = map["firmwareUrl"] as? String ?: ""
+                firmwareUrl = map["firmwareUrl"] as? String ?: "",
+                firmwareSource = map["firmwareSource"] as? String ?: "NONE",
+                firmwareKeepConfig = map["firmwareKeepConfig"] as? Boolean ?: false
             )
         }
     }

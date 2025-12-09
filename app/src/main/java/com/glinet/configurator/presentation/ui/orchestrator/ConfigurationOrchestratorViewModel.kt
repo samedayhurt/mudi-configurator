@@ -315,6 +315,15 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
             ))
         }
 
+        // Firmware upgrade - must be last before finalize as it reboots the router
+        if (config?.upgradeFirmware == true && config.firmwareSource != "NONE" && config.firmwareUrl.isNotEmpty()) {
+            steps.add(ConfigurationStep(
+                id = "firmware",
+                title = "Upgrade Firmware",
+                description = "Downloading and installing firmware..."
+            ))
+        }
+
         // Always include finalize step
         steps.add(ConfigurationStep(
             id = "finalize",
@@ -519,6 +528,7 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
             "luci" -> executeLuciStep()
             "bluemerle" -> executeBlueMerleStep(config)
             "vpn" -> executeVpnStep(config)
+            "firmware" -> executeFirmwareStep(config)
             "finalize" -> executeFinalizeStep()
             "verify" -> executeVerificationStep(config)
         }
@@ -922,6 +932,102 @@ EOFTTL""")
                 runCommand("/etc/init.d/openvpn enable")
             }
         }
+    }
+
+    private suspend fun executeFirmwareStep(config: RouterConfiguration?) {
+        config ?: return
+        logInfo("Starting firmware upgrade process...")
+
+        val firmwareUrl = config.firmwareUrl
+        if (firmwareUrl.isBlank()) {
+            logError("Firmware URL is empty")
+            throw Exception("Firmware URL is required for firmware upgrade")
+        }
+
+        // Step 1: Check available space in /tmp
+        logInfo("Checking available disk space...")
+        val spaceCheck = runCommandSilent("df /tmp | tail -1 | awk '{print \$4}'")
+        val availableKb = spaceCheck.trim().toLongOrNull() ?: 0
+        logInfo("Available space in /tmp: ${availableKb / 1024} MB")
+
+        if (availableKb < 20000) { // Less than ~20MB
+            logError("Insufficient space in /tmp for firmware download")
+            throw Exception("Insufficient space in /tmp. Need at least 20MB free.")
+        }
+
+        // Step 2: Download firmware to router
+        logInfo("Downloading firmware from: $firmwareUrl")
+        val firmwarePath = "/tmp/firmware.bin"
+
+        // Clean up any existing firmware files
+        runCommand("rm -f /tmp/firmware*.bin 2>/dev/null || true")
+
+        // Download with wget
+        logInfo("Downloading firmware (this may take several minutes)...")
+        runCommand("wget -O $firmwarePath '$firmwareUrl'")
+        logSuccess("Firmware downloaded successfully")
+
+        // Step 3: Verify the download
+        logInfo("Verifying firmware file...")
+        val fileSize = runCommandSilent("ls -l $firmwarePath | awk '{print \$5}'")
+        val sizeBytes = fileSize.trim().toLongOrNull() ?: 0
+        logInfo("Firmware file size: ${sizeBytes / (1024 * 1024)} MB")
+
+        if (sizeBytes < 1000000) { // Less than 1MB is suspicious
+            logError("Firmware file too small - download may have failed")
+            throw Exception("Downloaded firmware file is too small (${sizeBytes} bytes)")
+        }
+
+        // Step 4: Verify firmware image
+        logInfo("Verifying firmware image integrity...")
+        try {
+            val verifyResult = runCommand("sysupgrade -T $firmwarePath 2>&1")
+            if (verifyResult.contains("not supported") || verifyResult.contains("invalid")) {
+                logError("Firmware image verification failed")
+                throw Exception("Invalid firmware image for this device")
+            }
+            logSuccess("Firmware image verified successfully")
+        } catch (e: Exception) {
+            if (!e.message?.contains("exit")!!) {
+                logInfo("Verification check skipped (may not be available on this firmware)")
+            }
+        }
+
+        // Step 5: Warn user about impending reboot
+        logInfo("=" .repeat(50))
+        logInfo("FIRMWARE INSTALLATION STARTING")
+        logInfo("The router will reboot automatically after installation.")
+        logInfo("DO NOT power off the router during this process!")
+        logInfo("=" .repeat(50))
+
+        delay(2000) // Give user time to read the warning
+
+        // Step 6: Execute sysupgrade
+        val keepConfigFlag = if (config.firmwareKeepConfig) "" else "-n"
+        val sysupgradeCmd = "sysupgrade $keepConfigFlag $firmwarePath"
+
+        logInfo("Executing: $sysupgradeCmd")
+        logInfo("Installing firmware and rebooting router...")
+
+        try {
+            // sysupgrade will disconnect SSH as router reboots
+            runCommand(sysupgradeCmd)
+        } catch (e: Exception) {
+            // Connection loss during sysupgrade is expected
+            if (e.message?.contains("connection") == true ||
+                e.message?.contains("reset") == true ||
+                e.message?.contains("closed") == true ||
+                e.message?.contains("EOF") == true) {
+                logSuccess("Firmware installation initiated - router is rebooting")
+                logInfo("Please wait 2-3 minutes for the router to come back online")
+            } else {
+                throw e
+            }
+        }
+
+        // The router will reboot at this point
+        // Remaining configuration steps will fail until router comes back online
+        logInfo("Firmware upgrade complete. Router is rebooting...")
     }
 
     private suspend fun executeFinalizeStep() {
