@@ -349,17 +349,71 @@ class ConfigurationSettingsViewModel @Inject constructor(
         _uiState.update { it.copy(ttlValue = clampedValue) }
     }
 
-    // Package Removal
-    fun toggleRemoveCloudPackage() {
-        _uiState.update { it.copy(removeCloudPackage = !it.removeCloudPackage) }
+    // Package Removal - Telemetry & Cloud Services
+    fun toggleRemoveGlCloud() {
+        _uiState.update { it.copy(removeGlCloud = !it.removeGlCloud) }
     }
 
-    fun toggleRemoveDdnsPackage() {
-        _uiState.update { it.copy(removeDdnsPackage = !it.removeDdnsPackage) }
+    fun toggleRemoveGlMqtt() {
+        _uiState.update { it.copy(removeGlMqtt = !it.removeGlMqtt) }
     }
 
-    fun toggleRemoveMqttPackage() {
-        _uiState.update { it.copy(removeMqttPackage = !it.removeMqttPackage) }
+    fun toggleRemoveGlRtty() {
+        _uiState.update { it.copy(removeGlRtty = !it.removeGlRtty) }
+    }
+
+    fun toggleRemoveGlTraffic() {
+        _uiState.update { it.copy(removeGlTraffic = !it.removeGlTraffic) }
+    }
+
+    fun toggleRemoveGlBigdata() {
+        _uiState.update { it.copy(removeGlBigdata = !it.removeGlBigdata) }
+    }
+
+    fun toggleRemoveGlUpload() {
+        _uiState.update { it.copy(removeGlUpload = !it.removeGlUpload) }
+    }
+
+    fun toggleRemoveGlSdk4Cloud() {
+        _uiState.update { it.copy(removeGlSdk4Cloud = !it.removeGlSdk4Cloud) }
+    }
+
+    // Package Removal - Network Services
+    fun toggleRemoveGlDdns() {
+        _uiState.update { it.copy(removeGlDdns = !it.removeGlDdns) }
+    }
+
+    fun toggleRemoveGlS2s() {
+        _uiState.update { it.copy(removeGlS2s = !it.removeGlS2s) }
+    }
+
+    fun toggleRemoveGlTertf() {
+        _uiState.update { it.copy(removeGlTertf = !it.removeGlTertf) }
+    }
+
+    fun toggleRemoveGlGps() {
+        _uiState.update { it.copy(removeGlGps = !it.removeGlGps) }
+    }
+
+    fun toggleRemoveGlSiderouter() {
+        _uiState.update { it.copy(removeGlSiderouter = !it.removeGlSiderouter) }
+    }
+
+    /**
+     * Select/deselect all telemetry packages (recommended for privacy)
+     */
+    fun selectAllTelemetryPackages(select: Boolean) {
+        _uiState.update {
+            it.copy(
+                removeGlCloud = select,
+                removeGlMqtt = select,
+                removeGlRtty = select,
+                removeGlTraffic = select,
+                removeGlBigdata = select,
+                removeGlUpload = select,
+                removeGlSdk4Cloud = select
+            )
+        }
     }
 
     // VPN Settings
@@ -562,9 +616,18 @@ class ConfigurationSettingsViewModel @Inject constructor(
             blockInboundWan = state.blockInboundWan,
             ttlBypassEnabled = state.ttlBypassEnabled,
             ttlValue = state.ttlValue,
-            removeCloudPackage = state.removeCloudPackage,
-            removeDdnsPackage = state.removeDdnsPackage,
-            removeMqttPackage = state.removeMqttPackage,
+            removeGlCloud = state.removeGlCloud,
+            removeGlMqtt = state.removeGlMqtt,
+            removeGlRtty = state.removeGlRtty,
+            removeGlTraffic = state.removeGlTraffic,
+            removeGlBigdata = state.removeGlBigdata,
+            removeGlUpload = state.removeGlUpload,
+            removeGlSdk4Cloud = state.removeGlSdk4Cloud,
+            removeGlDdns = state.removeGlDdns,
+            removeGlS2s = state.removeGlS2s,
+            removeGlTertf = state.removeGlTertf,
+            removeGlGps = state.removeGlGps,
+            removeGlSiderouter = state.removeGlSiderouter,
             vpnProtocol = state.vpnProtocol.name,
             vpnConfigPath = state.vpnConfigPath,
             vpnKillSwitch = state.vpnKillSwitch,
@@ -606,9 +669,18 @@ class ConfigurationSettingsViewModel @Inject constructor(
             "blockInboundWan" to state.blockInboundWan,
             "ttlBypassEnabled" to state.ttlBypassEnabled,
             "ttlValue" to state.ttlValue,
-            "removeCloudPackage" to state.removeCloudPackage,
-            "removeDdnsPackage" to state.removeDdnsPackage,
-            "removeMqttPackage" to state.removeMqttPackage,
+            "removeGlCloud" to state.removeGlCloud,
+            "removeGlMqtt" to state.removeGlMqtt,
+            "removeGlRtty" to state.removeGlRtty,
+            "removeGlTraffic" to state.removeGlTraffic,
+            "removeGlBigdata" to state.removeGlBigdata,
+            "removeGlUpload" to state.removeGlUpload,
+            "removeGlSdk4Cloud" to state.removeGlSdk4Cloud,
+            "removeGlDdns" to state.removeGlDdns,
+            "removeGlS2s" to state.removeGlS2s,
+            "removeGlTertf" to state.removeGlTertf,
+            "removeGlGps" to state.removeGlGps,
+            "removeGlSiderouter" to state.removeGlSiderouter,
             "vpnProtocol" to state.vpnProtocol.name,
             "vpnConfigPath" to state.vpnConfigPath,
             "vpnKillSwitch" to state.vpnKillSwitch,

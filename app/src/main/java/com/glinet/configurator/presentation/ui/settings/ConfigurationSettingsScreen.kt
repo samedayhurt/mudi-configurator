@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.NetworkWifi
 import androidx.compose.material.icons.filled.Refresh
@@ -621,70 +622,142 @@ fun ConfigurationSettingsScreen(
 
             // Package Removal Section
             SettingsSection(
-                title = "Remove Packages",
-                icon = Icons.Default.Settings,
+                title = "Remove Telemetry Packages",
+                icon = Icons.Default.DeleteForever,
                 enabled = true,
                 onToggle = null
             ) {
+                // Telemetry warning/info
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Remove packages that may phone home or collect data",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = "Note: Space won't be recovered as packages are in ROM. This disables functionality.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // Select All Telemetry button
+                OutlinedButton(
+                    onClick = { viewModel.selectAllTelemetryPackages(true) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Select All Telemetry Packages (Recommended)")
+                }
+
+                // Telemetry & Cloud Services Section
                 Text(
-                    text = "Remove unnecessary packages for privacy",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Cloud & Telemetry Services",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp)
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = uiState.removeCloudPackage,
-                        onCheckedChange = { viewModel.toggleRemoveCloudPackage() }
-                    )
-                    Column {
-                        Text("GL.iNet Cloud")
-                        Text(
-                            "Remote management service",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                PackageRemovalCheckbox(
+                    checked = uiState.removeGlCloud,
+                    onCheckedChange = { viewModel.toggleRemoveGlCloud() },
+                    title = "GoodCloud (gl-cloud)",
+                    description = "Remote management & cloud UI"
+                )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = uiState.removeDdnsPackage,
-                        onCheckedChange = { viewModel.toggleRemoveDdnsPackage() }
-                    )
-                    Column {
-                        Text("Dynamic DNS")
-                        Text(
-                            "DDNS client service",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                PackageRemovalCheckbox(
+                    checked = uiState.removeGlMqtt,
+                    onCheckedChange = { viewModel.toggleRemoveGlMqtt() },
+                    title = "MQTT (gl-mqtt)",
+                    description = "Cloud messaging protocol"
+                )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = uiState.removeMqttPackage,
-                        onCheckedChange = { viewModel.toggleRemoveMqttPackage() }
-                    )
-                    Column {
-                        Text("MQTT")
-                        Text(
-                            "IoT messaging protocol",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                PackageRemovalCheckbox(
+                    checked = uiState.removeGlRtty,
+                    onCheckedChange = { viewModel.toggleRemoveGlRtty() },
+                    title = "RTTY (gl-rtty)",
+                    description = "Remote terminal access"
+                )
+
+                PackageRemovalCheckbox(
+                    checked = uiState.removeGlTraffic,
+                    onCheckedChange = { viewModel.toggleRemoveGlTraffic() },
+                    title = "Traffic Monitor (gl-traffic)",
+                    description = "Traffic monitoring/reporting"
+                )
+
+                PackageRemovalCheckbox(
+                    checked = uiState.removeGlBigdata,
+                    onCheckedChange = { viewModel.toggleRemoveGlBigdata() },
+                    title = "Big Data (gl-bigdata)",
+                    description = "Data collection/analytics"
+                )
+
+                PackageRemovalCheckbox(
+                    checked = uiState.removeGlUpload,
+                    onCheckedChange = { viewModel.toggleRemoveGlUpload() },
+                    title = "Upload (gl-upload)",
+                    description = "Upload functionality to cloud"
+                )
+
+                PackageRemovalCheckbox(
+                    checked = uiState.removeGlSdk4Cloud,
+                    onCheckedChange = { viewModel.toggleRemoveGlSdk4Cloud() },
+                    title = "SDK4 Cloud (gl-sdk4-cloud)",
+                    description = "Cloud batch management SDK"
+                )
+
+                // Network Services Section
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                Text(
+                    text = "Network Services (Optional)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                PackageRemovalCheckbox(
+                    checked = uiState.removeGlDdns,
+                    onCheckedChange = { viewModel.toggleRemoveGlDdns() },
+                    title = "Dynamic DNS (gl-ddns)",
+                    description = "DDNS client service"
+                )
+
+                PackageRemovalCheckbox(
+                    checked = uiState.removeGlTertf,
+                    onCheckedChange = { viewModel.toggleRemoveGlTertf() },
+                    title = "Tertf (gl-tertf)",
+                    description = "Unknown telemetry function"
+                )
+
+                PackageRemovalCheckbox(
+                    checked = uiState.removeGlGps,
+                    onCheckedChange = { viewModel.toggleRemoveGlGps() },
+                    title = "GPS (gl-gps)",
+                    description = "GPS location reporting"
+                )
+
+                PackageRemovalCheckbox(
+                    checked = uiState.removeGlS2s,
+                    onCheckedChange = { viewModel.toggleRemoveGlS2s() },
+                    title = "Site-to-Site VPN (gl-s2s)",
+                    description = "GoodCloud S2S VPN - keep if using"
+                )
+
+                PackageRemovalCheckbox(
+                    checked = uiState.removeGlSiderouter,
+                    onCheckedChange = { viewModel.toggleRemoveGlSiderouter() },
+                    title = "Siderouter (gl-siderouter)",
+                    description = "Siderouter functionality"
+                )
             }
 
             // VPN Section
@@ -1275,6 +1348,35 @@ fun TxPowerSelector(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Reusable checkbox for package removal options.
+ */
+@Composable
+fun PackageRemovalCheckbox(
+    checked: Boolean,
+    onCheckedChange: () -> Unit,
+    title: String,
+    description: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = { onCheckedChange() }
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

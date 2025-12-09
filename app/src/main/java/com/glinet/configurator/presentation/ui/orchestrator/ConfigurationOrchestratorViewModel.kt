@@ -280,11 +280,24 @@ class ConfigurationOrchestratorViewModel @Inject constructor(
         }
 
         // Package removal
-        if (config?.removeCloudPackage == true || config?.removeDdnsPackage == true || config?.removeMqttPackage == true) {
+        val hasPackagesToRemove = config?.removeGlCloud == true ||
+            config?.removeGlMqtt == true ||
+            config?.removeGlRtty == true ||
+            config?.removeGlTraffic == true ||
+            config?.removeGlBigdata == true ||
+            config?.removeGlUpload == true ||
+            config?.removeGlSdk4Cloud == true ||
+            config?.removeGlDdns == true ||
+            config?.removeGlS2s == true ||
+            config?.removeGlTertf == true ||
+            config?.removeGlGps == true ||
+            config?.removeGlSiderouter == true
+
+        if (hasPackagesToRemove) {
             steps.add(ConfigurationStep(
                 id = "packages",
-                title = "Remove Packages",
-                description = "Removing telemetry packages..."
+                title = "Remove Telemetry Packages",
+                description = "Removing cloud/telemetry packages..."
             ))
         }
 
@@ -853,31 +866,115 @@ EOFTTL""")
 
     private suspend fun executePackageRemovalStep(config: RouterConfiguration?) {
         config ?: return
-        logInfo("Removing telemetry packages...")
+        logInfo("Removing telemetry and cloud packages...")
 
-        if (config.removeCloudPackage) {
+        // Helper to remove packages safely
+        suspend fun removePackages(packages: String, description: String) {
             try {
-                runCommand("opkg remove gl-cloud-ui gl-cloud --force-removal-of-dependent-packages 2>/dev/null || true")
+                runCommand("opkg remove $packages --force-removal-of-dependent-packages 2>/dev/null || true")
+                logSuccess("Removed: $description")
             } catch (e: Exception) {
-                logInfo("Cloud packages may not be installed")
+                logInfo("$description may not be installed")
             }
         }
 
-        if (config.removeDdnsPackage) {
-            try {
-                runCommand("opkg remove gl-ddns luci-app-ddns ddns-scripts --force-removal-of-dependent-packages 2>/dev/null || true")
-            } catch (e: Exception) {
-                logInfo("DDNS packages may not be installed")
-            }
+        // GoodCloud - Remote management
+        if (config.removeGlCloud) {
+            removePackages(
+                "gl-cloud gl-cloud-ui gl-sdk4-cloud gl-sdk4-cloud-batch-manage",
+                "GoodCloud packages"
+            )
         }
 
-        if (config.removeMqttPackage) {
-            try {
-                runCommand("opkg remove gl-mqtt --force-removal-of-dependent-packages 2>/dev/null || true")
-            } catch (e: Exception) {
-                logInfo("MQTT packages may not be installed")
-            }
+        // MQTT - Cloud messaging protocol
+        if (config.removeGlMqtt) {
+            removePackages(
+                "gl-mqtt gl-sdk4-mqtt mqtt",
+                "MQTT packages"
+            )
         }
+
+        // RTTY - Remote terminal access
+        if (config.removeGlRtty) {
+            removePackages(
+                "gl-rtty gl-sdk4-rtty rtty-openssl",
+                "RTTY packages"
+            )
+        }
+
+        // Traffic monitoring
+        if (config.removeGlTraffic) {
+            removePackages(
+                "gl-traffic gl-sdk4-traffic",
+                "Traffic monitoring"
+            )
+        }
+
+        // Big Data / Analytics
+        if (config.removeGlBigdata) {
+            removePackages(
+                "gl-bigdata",
+                "Big data/analytics"
+            )
+        }
+
+        // Upload service
+        if (config.removeGlUpload) {
+            removePackages(
+                "gl-upload",
+                "Upload service"
+            )
+        }
+
+        // SDK4 Cloud (additional cloud components)
+        if (config.removeGlSdk4Cloud) {
+            removePackages(
+                "gl-sdk4-cloud gl-sdk4-cloud-batch-manage",
+                "SDK4 Cloud components"
+            )
+        }
+
+        // Dynamic DNS
+        if (config.removeGlDdns) {
+            removePackages(
+                "gl-ddns gl-sdk4-ddns luci-app-ddns ddns-scripts",
+                "DDNS packages"
+            )
+        }
+
+        // Site-to-Site VPN (GoodCloud S2S)
+        if (config.removeGlS2s) {
+            removePackages(
+                "gl-s2s gl-sdk4-s2s",
+                "Site-to-Site VPN"
+            )
+        }
+
+        // Tertf (telemetry function)
+        if (config.removeGlTertf) {
+            removePackages(
+                "gl-tertf gltertf",
+                "Tertf service"
+            )
+        }
+
+        // GPS location reporting
+        if (config.removeGlGps) {
+            removePackages(
+                "gl-gps gl-sdk4-gps",
+                "GPS service"
+            )
+        }
+
+        // Siderouter
+        if (config.removeGlSiderouter) {
+            removePackages(
+                "gl-siderouter",
+                "Siderouter"
+            )
+        }
+
+        logSuccess("Package removal completed")
     }
 
     private suspend fun executeLuciStep() {
@@ -1302,15 +1399,38 @@ EOFTTL""")
             }
         }
 
-        // Verify packages removed
-        if (config.removeCloudPackage) {
-            val check = runCommandSilent("opkg list-installed | grep -c gl-cloud || echo '0'")
-            if (check.trim() == "0") {
-                logSuccess("[PASS] gl-cloud packages removed")
-                passCount++
-            } else {
-                logError("[FAIL] gl-cloud packages still installed")
-                failCount++
+        // Verify packages removed - check key telemetry packages
+        val hasPackagesToVerify = config.removeGlCloud || config.removeGlMqtt ||
+            config.removeGlRtty || config.removeGlTraffic || config.removeGlBigdata
+
+        if (hasPackagesToVerify) {
+            logInfo("Checking telemetry package removal...")
+
+            suspend fun verifyPackageRemoved(packageName: String, displayName: String) {
+                val check = runCommandSilent("opkg list-installed | grep -c $packageName 2>/dev/null || echo '0'")
+                if (check.trim() == "0" || check.trim().isEmpty()) {
+                    logSuccess("[PASS] $displayName removed/not installed")
+                    passCount++
+                } else {
+                    logError("[FAIL] $displayName still installed")
+                    failCount++
+                }
+            }
+
+            if (config.removeGlCloud) {
+                verifyPackageRemoved("gl-cloud", "GoodCloud")
+            }
+            if (config.removeGlMqtt) {
+                verifyPackageRemoved("gl-mqtt", "MQTT")
+            }
+            if (config.removeGlRtty) {
+                verifyPackageRemoved("gl-rtty", "RTTY")
+            }
+            if (config.removeGlTraffic) {
+                verifyPackageRemoved("gl-traffic", "Traffic Monitor")
+            }
+            if (config.removeGlBigdata) {
+                verifyPackageRemoved("gl-bigdata", "Big Data")
             }
         }
 

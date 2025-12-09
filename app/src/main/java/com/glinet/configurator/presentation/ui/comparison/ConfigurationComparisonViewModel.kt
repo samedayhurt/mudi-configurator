@@ -180,39 +180,32 @@ class ConfigurationComparisonViewModel @Inject constructor(
             )
         }
 
-        // Package Removals
-        if (before.removeCloudPackage != after.removeCloudPackage && after.removeCloudPackage) {
-            comparisons.add(
-                ConfigComparison(
-                    settingName = "GL-iNet Cloud Package",
-                    beforeValue = "Installed",
-                    afterValue = "Removed",
-                    changed = true
+        // Package Removals - Telemetry & Cloud Services
+        fun addPackageComparison(beforeRemove: Boolean, afterRemove: Boolean, name: String) {
+            if (beforeRemove != afterRemove && afterRemove) {
+                comparisons.add(
+                    ConfigComparison(
+                        settingName = "$name Package",
+                        beforeValue = "Installed",
+                        afterValue = "Removed",
+                        changed = true
+                    )
                 )
-            )
+            }
         }
 
-        if (before.removeDdnsPackage != after.removeDdnsPackage && after.removeDdnsPackage) {
-            comparisons.add(
-                ConfigComparison(
-                    settingName = "DDNS Package",
-                    beforeValue = "Installed",
-                    afterValue = "Removed",
-                    changed = true
-                )
-            )
-        }
-
-        if (before.removeMqttPackage != after.removeMqttPackage && after.removeMqttPackage) {
-            comparisons.add(
-                ConfigComparison(
-                    settingName = "MQTT Package",
-                    beforeValue = "Installed",
-                    afterValue = "Removed",
-                    changed = true
-                )
-            )
-        }
+        addPackageComparison(before.removeGlCloud, after.removeGlCloud, "GoodCloud")
+        addPackageComparison(before.removeGlMqtt, after.removeGlMqtt, "MQTT")
+        addPackageComparison(before.removeGlRtty, after.removeGlRtty, "RTTY")
+        addPackageComparison(before.removeGlTraffic, after.removeGlTraffic, "Traffic Monitor")
+        addPackageComparison(before.removeGlBigdata, after.removeGlBigdata, "Big Data")
+        addPackageComparison(before.removeGlUpload, after.removeGlUpload, "Upload")
+        addPackageComparison(before.removeGlSdk4Cloud, after.removeGlSdk4Cloud, "SDK4 Cloud")
+        addPackageComparison(before.removeGlDdns, after.removeGlDdns, "DDNS")
+        addPackageComparison(before.removeGlS2s, after.removeGlS2s, "Site-to-Site VPN")
+        addPackageComparison(before.removeGlTertf, after.removeGlTertf, "Tertf")
+        addPackageComparison(before.removeGlGps, after.removeGlGps, "GPS")
+        addPackageComparison(before.removeGlSiderouter, after.removeGlSiderouter, "Siderouter")
 
         // VPN Configuration
         if (after.vpnProtocol != "NONE" && before.vpnProtocol != after.vpnProtocol) {

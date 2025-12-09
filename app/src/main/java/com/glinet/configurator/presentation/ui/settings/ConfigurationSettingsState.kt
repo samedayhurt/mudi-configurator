@@ -112,10 +112,21 @@ data class ConfigurationSettingsState(
     val ttlBypassEnabled: Boolean = false,
     val ttlValue: Int = 65,
 
-    // Package Removal
-    val removeCloudPackage: Boolean = true,
-    val removeDdnsPackage: Boolean = true,
-    val removeMqttPackage: Boolean = true,
+    // Package Removal - Telemetry & Cloud Services
+    val removeGlCloud: Boolean = true,         // gl-cloud, gl-cloud-ui - GoodCloud remote management
+    val removeGlMqtt: Boolean = true,          // gl-mqtt, mqtt - MQTT messaging for cloud services
+    val removeGlRtty: Boolean = true,          // gl-rtty, rtty-openssl - Remote terminal access
+    val removeGlTraffic: Boolean = true,       // gl-traffic - Traffic monitoring/reporting
+    val removeGlBigdata: Boolean = true,       // gl-bigdata - Data collection/analytics
+    val removeGlUpload: Boolean = true,        // gl-upload - Upload functionality to cloud
+    val removeGlSdk4Cloud: Boolean = true,     // gl-sdk4-cloud, gl-sdk4-cloud-batch-manage
+
+    // Package Removal - Network Services (optional)
+    val removeGlDdns: Boolean = true,          // gl-ddns, gl-sdk4-ddns - Dynamic DNS
+    val removeGlS2s: Boolean = false,          // gl-s2s, gl-sdk4-s2s - Site-to-site VPN (GoodCloud)
+    val removeGlTertf: Boolean = true,         // gl-tertf - Unknown telemetry function
+    val removeGlGps: Boolean = true,           // gl-gps - GPS reporting (mobile routers)
+    val removeGlSiderouter: Boolean = false,   // gl-siderouter - Siderouter functionality
 
     // VPN Settings
     val vpnProtocol: VpnProtocol = VpnProtocol.NONE,
@@ -191,7 +202,10 @@ data class ConfigurationSettingsState(
             if (hostnameEnabled) features.add("Hostname")
             if (disableIpv6) features.add("IPv6 Disable")
             if (ttlBypassEnabled) features.add("TTL Bypass")
-            if (removeCloudPackage || removeDdnsPackage || removeMqttPackage) features.add("Package Removal")
+            if (removeGlCloud || removeGlMqtt || removeGlRtty || removeGlTraffic ||
+                removeGlBigdata || removeGlUpload || removeGlSdk4Cloud || removeGlDdns) {
+                features.add("Package Removal")
+            }
             if (vpnProtocol != VpnProtocol.NONE) features.add("VPN")
             if (installBlueMerle) features.add("BlueMerle")
             if (upgradeFirmware) features.add("Firmware")

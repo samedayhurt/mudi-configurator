@@ -99,10 +99,21 @@ data class RouterConfiguration(
     val ttlBypassEnabled: Boolean = false,
     val ttlValue: Int = 65,
 
-    // Package Removal
-    val removeCloudPackage: Boolean = false,
-    val removeDdnsPackage: Boolean = false,
-    val removeMqttPackage: Boolean = false,
+    // Package Removal - Telemetry & Cloud Services
+    val removeGlCloud: Boolean = false,
+    val removeGlMqtt: Boolean = false,
+    val removeGlRtty: Boolean = false,
+    val removeGlTraffic: Boolean = false,
+    val removeGlBigdata: Boolean = false,
+    val removeGlUpload: Boolean = false,
+    val removeGlSdk4Cloud: Boolean = false,
+
+    // Package Removal - Network Services
+    val removeGlDdns: Boolean = false,
+    val removeGlS2s: Boolean = false,
+    val removeGlTertf: Boolean = false,
+    val removeGlGps: Boolean = false,
+    val removeGlSiderouter: Boolean = false,
 
     // VPN Settings
     val vpnProtocol: String = "NONE",
@@ -152,9 +163,18 @@ data class RouterConfiguration(
                 blockInboundWan = map["blockInboundWan"] as? Boolean ?: false,
                 ttlBypassEnabled = map["ttlBypassEnabled"] as? Boolean ?: false,
                 ttlValue = map["ttlValue"] as? Int ?: 65,
-                removeCloudPackage = map["removeCloudPackage"] as? Boolean ?: false,
-                removeDdnsPackage = map["removeDdnsPackage"] as? Boolean ?: false,
-                removeMqttPackage = map["removeMqttPackage"] as? Boolean ?: false,
+                removeGlCloud = map["removeGlCloud"] as? Boolean ?: false,
+                removeGlMqtt = map["removeGlMqtt"] as? Boolean ?: false,
+                removeGlRtty = map["removeGlRtty"] as? Boolean ?: false,
+                removeGlTraffic = map["removeGlTraffic"] as? Boolean ?: false,
+                removeGlBigdata = map["removeGlBigdata"] as? Boolean ?: false,
+                removeGlUpload = map["removeGlUpload"] as? Boolean ?: false,
+                removeGlSdk4Cloud = map["removeGlSdk4Cloud"] as? Boolean ?: false,
+                removeGlDdns = map["removeGlDdns"] as? Boolean ?: false,
+                removeGlS2s = map["removeGlS2s"] as? Boolean ?: false,
+                removeGlTertf = map["removeGlTertf"] as? Boolean ?: false,
+                removeGlGps = map["removeGlGps"] as? Boolean ?: false,
+                removeGlSiderouter = map["removeGlSiderouter"] as? Boolean ?: false,
                 vpnProtocol = map["vpnProtocol"] as? String ?: "NONE",
                 vpnConfigPath = map["vpnConfigPath"] as? String ?: "",
                 vpnConfigContent = map["vpnConfigContent"] as? String ?: "",

@@ -52,10 +52,21 @@ class RouterConfigPuller @Inject constructor(
             installLuci = pullLuciInstalled(),
             blockInboundWan = pullInboundWanBlocked(),
 
-            // Package Status
-            removeCloudPackage = !pullPackageInstalled("gl-cloud"),
-            removeDdnsPackage = !pullPackageInstalled("gl-ddns"),
-            removeMqttPackage = !pullPackageInstalled("gl-mqtt"),
+            // Package Status - Telemetry & Cloud Services
+            removeGlCloud = !pullPackageInstalled("gl-cloud"),
+            removeGlMqtt = !pullPackageInstalled("gl-mqtt"),
+            removeGlRtty = !pullPackageInstalled("gl-rtty"),
+            removeGlTraffic = !pullPackageInstalled("gl-traffic"),
+            removeGlBigdata = !pullPackageInstalled("gl-bigdata"),
+            removeGlUpload = !pullPackageInstalled("gl-upload"),
+            removeGlSdk4Cloud = !pullPackageInstalled("gl-sdk4-cloud"),
+
+            // Package Status - Network Services
+            removeGlDdns = !pullPackageInstalled("gl-ddns"),
+            removeGlS2s = !pullPackageInstalled("gl-s2s"),
+            removeGlTertf = !pullPackageInstalled("gl-tertf"),
+            removeGlGps = !pullPackageInstalled("gl-gps"),
+            removeGlSiderouter = !pullPackageInstalled("gl-siderouter"),
 
             // VPN Settings - can't reliably detect, leave as NONE
             vpnProtocol = "NONE",
