@@ -5,15 +5,20 @@ A secure Android application for automating the configuration of GL-iNet travel 
 ## 📋 Features
 
 ### Core Configuration
-- ✅ **Automated Router Setup** - Complete 11-step configuration process
-- ✅ **Firmware Management** - Download and install latest firmware
-- ✅ **Privacy Enhancement** - Remove cloud callback packages (gl-sdk4-cloud, ddns, mqtt)
-- ✅ **MAC Address Randomization** - Change outward-facing and wireless MAC addresses
+- ✅ **Automated Router Setup** - Complete multi-step configuration process
+- ✅ **Configuration Pull** - Read current router settings before applying changes
+- ✅ **Configuration Comparison** - Side-by-side view of before/after settings
+- ✅ **Firmware Management** - Download from URL or upload local firmware files with sysupgrade
+- ✅ **Comprehensive Telemetry Removal** - Remove 12 GL.iNet cloud/telemetry packages
+- ✅ **MAC Address Randomization** - Client device OUIs for WAN (iPhone/laptop spoofing), router OUIs for wireless
+- ✅ **Dual-Band Wireless MACs** - Separate MAC addresses for 2.4GHz and 5GHz radios
+- ✅ **Radio Control** - Enable/disable radios and adjust TX power (Low/Medium/High)
+- ✅ **TTL Bypass** - Modify TTL to 65 for hotspot tethering detection bypass
 - ✅ **Hostname Obfuscation** - Generate random or custom hostnames
-- ✅ **SSID Configuration** - Configure 2.4GHz and 5GHz networks with custom names
-- ✅ **Firewall Hardening** - Install LuCI, disable IPv6, configure traffic rules
-- ✅ **VPN Integration** - Enable VPN with kill-switch (block non-VPN traffic)
-- ✅ **DNS Configuration** - Encrypted DNS over TLS (Cloudflare)
+- ✅ **SSID Configuration** - Configure WiFi networks with hidden SSID option
+- ✅ **Firewall Hardening** - Install LuCI, disable IPv6, block inbound WAN
+- ✅ **VPN Integration** - OpenVPN/WireGuard with kill-switch support
+- ✅ **DNS Configuration** - Multiple providers (Cloudflare, Google, Quad9, AdGuard, Mullvad, custom)
 
 ### Blue-Merle Support (Mudi Only)
 - ✅ **IMEI Randomization** - Change cellular modem IMEI
@@ -84,19 +89,25 @@ A secure Android application for automating the configuration of GL-iNet travel 
 ## 📖 Configuration Steps
 
 ### Automatic Mode
-The app automatically executes all 11 steps:
+The app automatically executes all configuration steps:
 
-1. **Router Connection** - SSH and HTTP connectivity test
-2. **Firmware Update** - Download and install latest firmware
-3. **Package Removal** - Remove gl-sdk4-cloud, ddns, mqtt packages
-4. **MAC Address Change** - Randomize WAN MAC address
-5. **Hostname Configuration** - Set random hostname
-6. **SSID Configuration** - Configure WiFi network names
-7. **Internet Connection** - Connect router to upstream network
-8. **Firewall Configuration** - Install LuCI, configure rules
-9. **VPN Setup** - Enable VPN with kill-switch
-10. **DNS Configuration** - Enable encrypted DNS
-11. **Blue-Merle Installation** - Install IMEI changer (Mudi only)
+1. **Router Connection** - SSH connectivity test and authentication
+2. **Configuration Pull** - Read current router settings for comparison
+3. **Firmware Update** - Download/upload and install firmware via sysupgrade
+4. **Package Removal** - Remove 12 GL.iNet telemetry packages:
+   - Cloud services: gl-cloud, gl-sdk4-cloud, gl-cloud-ui
+   - Messaging: gl-mqtt, mqtt
+   - Remote access: gl-rtty, rtty-openssl
+   - Telemetry: gl-traffic, gl-bigdata, gl-upload, gl-tertf
+   - Network services: gl-ddns, gl-s2s, gl-gps, gl-siderouter
+5. **MAC Address Configuration** - Set WAN MAC (client device OUI) and wireless MACs (router OUI)
+6. **Radio Settings** - Configure 2.4GHz/5GHz enable state and TX power levels
+7. **Hostname Configuration** - Set custom or randomized hostname
+8. **SSID Configuration** - Configure WiFi network name and visibility
+9. **Firewall Configuration** - IPv6 disable, WAN blocking, TTL bypass, LuCI install
+10. **VPN Setup** - Configure OpenVPN/WireGuard with kill-switch
+11. **DNS Configuration** - Set DNS provider (Cloudflare, Google, Quad9, AdGuard, Mullvad, custom)
+12. **Blue-Merle Installation** - Install IMEI changer (Mudi cellular models only)
 
 ### Manual Mode
 Execute steps individually with custom parameters and verification between each step.
@@ -307,7 +318,9 @@ adb shell pm grant com.glinet.configurator android.permission.INTERNET
 ### Threat Model
 This app protects against:
 - 🛡️ Router fingerprinting via MAC/hostname
-- 🛡️ Cloud telemetry and tracking
+- 🛡️ Cloud telemetry and tracking (12 packages removed)
+- 🛡️ Captive portal detection via client device MAC spoofing
+- 🛡️ Hotspot tethering detection via TTL modification
 - 🛡️ IPv6 leaks
 - 🛡️ DNS leaks
 - 🛡️ VPN bypass
@@ -372,6 +385,13 @@ This software is provided for educational and privacy enhancement purposes. User
 
 ## 🗺️ Roadmap
 
+- [x] Configuration pull and comparison
+- [x] Comprehensive telemetry package removal
+- [x] Client device MAC spoofing (iPhone/laptop OUIs)
+- [x] Dual-band wireless MAC addresses
+- [x] Radio TX power control
+- [x] TTL bypass for hotspot detection
+- [x] Firmware management (download/upload/sysupgrade)
 - [ ] Add support for more GL-iNet models
 - [ ] Implement backup/restore functionality
 - [ ] Add scheduled IMEI rotation

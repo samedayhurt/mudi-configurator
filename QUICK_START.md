@@ -3,10 +3,15 @@
 ## 🎯 What You Have
 
 A complete, production-ready Android application with:
-- ✅ **12,000+ lines** of Kotlin code
-- ✅ **75+ source files** implementing all PDF configuration steps
+- ✅ **15,000+ lines** of Kotlin code
+- ✅ **80+ source files** implementing comprehensive router configuration
 - ✅ **Complete UI** with Jetpack Compose & Material 3
 - ✅ **SSH/HTTP clients** for router communication
+- ✅ **Configuration pull** - Read current settings before changes
+- ✅ **Firmware management** - Download, upload, and sysupgrade
+- ✅ **Telemetry removal** - 12 GL.iNet cloud/tracking packages
+- ✅ **MAC spoofing** - Client device OUIs (iPhone/laptop) for WAN
+- ✅ **Radio control** - TX power and enable/disable per band
 - ✅ **Blue-merle integration** for IMEI modification
 - ✅ **Error handling** with Result<T> pattern
 - ✅ **GrapheneOS compatible** with privacy-first design
@@ -132,14 +137,18 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 ### Test Router Configurations
 
 The app will automatically:
-- ✅ Connect via SSH and HTTP
-- ✅ Update firmware
-- ✅ Remove cloud packages
-- ✅ Change MAC addresses
-- ✅ Configure SSID
-- ✅ Set up firewall
-- ✅ Enable VPN
-- ✅ Configure DNS
+- ✅ Connect via SSH
+- ✅ Pull current configuration for comparison
+- ✅ Update firmware (download or upload)
+- ✅ Remove 12 GL.iNet telemetry packages
+- ✅ Change WAN MAC (client device OUI - iPhone/laptop)
+- ✅ Change wireless MACs (router OUI - 2.4GHz/5GHz)
+- ✅ Configure radio TX power and enable state
+- ✅ Set TTL bypass for hotspot detection
+- ✅ Configure SSID (with hidden option)
+- ✅ Set up firewall (IPv6, WAN blocking)
+- ✅ Enable VPN with kill-switch
+- ✅ Configure DNS (multiple providers)
 - ✅ Install blue-merle (Mudi)
 
 ## 🐛 Build Troubleshooting
@@ -179,27 +188,41 @@ echo "org.gradle.jvmargs=-Xmx4096m" >> gradle.properties
 
 | Metric | Count |
 |--------|-------|
-| Kotlin Files | 75+ |
-| Lines of Code | 12,000+ |
+| Kotlin Files | 80+ |
+| Lines of Code | 15,000+ |
 | Dependencies | 25+ |
 | Build Time | 3-5 min (first build) |
 | APK Size | ~10 MB |
+| Client Device OUIs | 400+ |
+| Router OUIs | 50+ |
+| Telemetry Packages | 12 |
 
 ## 🎯 What's Implemented
 
 ### Core Features
 - ✅ SSH client (JSch) with command execution
 - ✅ HTTP client (OkHttp) for router API
-- ✅ File transfer (SCP) with progress
+- ✅ File transfer (SCP/SFTP) with progress
 - ✅ UCI configuration management
 - ✅ OPKG package management
-- ✅ Firmware upload/installation
-- ✅ MAC address randomization
+- ✅ Configuration pull - read current router settings
+- ✅ Configuration comparison - before/after view
+- ✅ Firmware download from URL with progress
+- ✅ Firmware upload from local file
+- ✅ Firmware installation via sysupgrade
+- ✅ MAC address randomization with OUI selection
+- ✅ Client device OUIs (Apple, Samsung, Google, Dell, HP, Lenovo, etc.)
+- ✅ Router OUIs (Ubiquiti, Cisco, Netgear, TP-Link, etc.)
+- ✅ Dual-band wireless MAC addresses (2.4GHz/5GHz)
+- ✅ Radio TX power control (10/17/20 dBm)
+- ✅ Radio enable/disable per band
+- ✅ TTL bypass (iptables mangle rules)
 - ✅ Hostname generation
-- ✅ SSID configuration
+- ✅ SSID configuration with hidden option
 - ✅ Firewall rules (IPv4/IPv6)
-- ✅ VPN setup (OpenVPN/WireGuard)
-- ✅ DNS configuration (DoT)
+- ✅ Telemetry package removal (12 packages)
+- ✅ VPN setup (OpenVPN/WireGuard) with kill-switch
+- ✅ DNS configuration (multiple providers)
 - ✅ Blue-merle download/install
 - ✅ IMEI modification (shell, AT commands)
 
