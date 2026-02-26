@@ -1,6 +1,6 @@
 # GL-iNet Router Configurator
 
-A secure Android application for automating the configuration of GL-iNet travel routers with enhanced privacy and security features. This app implements the complete configuration workflow from the DSOC training manual, including optional blue-merle installation for IMEI randomization on cellular models.
+A secure Android application for automating the configuration of GL-iNet travel routers with enhanced privacy and security features. This app implements the complete configuration workflow from best practice research, including optional blue-merle installation for IMEI randomization on cellular models.
 
 ## 📋 Features
 
