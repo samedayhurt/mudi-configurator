@@ -2,6 +2,8 @@ package com.glinet.configurator
 
 import com.glinet.configurator.core.config.RouterConfiguration
 import com.glinet.configurator.core.router.ConfigurationPlan
+import com.glinet.configurator.core.router.EsimAction
+import com.glinet.configurator.core.router.EsimCard
 import com.glinet.configurator.core.router.RouterScript
 import com.glinet.configurator.presentation.ui.components.LineType
 import org.junit.Assert.assertEquals
@@ -111,6 +113,32 @@ class RouterScriptTest {
         )
         val appOnly = setOf("connection", "restart", "verify")
         assertEquals(scriptSteps, ConfigurationPlan.steps(everything).map { it.id } - appOnly)
+    }
+
+    @Test
+    fun `eSIM card is read back`() {
+        val card = EsimCard.parse(
+            "eid=89049032\nfree=400000\nprofile=8944501\ton\tOld Carrier\tPlan A=1\t\n" +
+                "profile=8949000\toff\tT\u00ebst\tTest\tHolidays\nprofile=8949001\toff\t\t\t\npending=2\n"
+        )
+        assertEquals("89049032", card.eid)
+        assertEquals(400_000, card.freeBytes)
+        assertEquals(2, card.pendingMessages)
+        assertEquals(listOf("Old Carrier, Plan A=1", "Holidays", "8949001"), card.profiles.map { it.title })
+        assertEquals(listOf(true, false, false), card.profiles.map { it.enabled })
+    }
+
+    @Test
+    fun `every eSIM action and setting exists in the script`() {
+        val script = File("../scripts/mudi-configure.sh").readText()
+        fun words(name: String) = Regex("(?m)^$name=\"(.*)\"$").find(script)!!.groupValues[1].split(" ").toSet()
+        val actions = listOf(
+            EsimAction.Add(" LPA:1\$a.b\$c ", "1", true), EsimAction.Enable("1"), EsimAction.Disable("1"),
+            EsimAction.Delete("1"), EsimAction.Rename("1", "n"), EsimAction.Sync(false)
+        )
+        assertEquals(words("ESIM_ACTIONS"), actions.map { it.name }.toSet() + "list")
+        assertEquals(words("ESIM_SETTINGS"), actions.flatMap { it.settings.keys }.toSet())
+        assertEquals("ESIM_CODE='LPA:1\$a.b\$c'", RouterScript.renderSettings(actions[0].settings).lines()[0])
     }
 
     @Test

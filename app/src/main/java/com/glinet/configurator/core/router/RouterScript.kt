@@ -55,6 +55,24 @@ class RouterScript(
         }
     }
 
+    /** Reads the eSIM card in the router's SIM slot. */
+    fun readEsimCard(onLine: (String) -> Unit = {}): EsimCard = EsimCard.parse(runEsim("list", emptyMap(), onLine))
+
+    /** Changes something on the eSIM card. Throws if it fails. */
+    fun esim(action: EsimAction, onLine: (String) -> Unit = {}) {
+        runEsim(action.name, action.settings, onLine)
+    }
+
+    private fun runEsim(action: String, settings: Map<String, String>, onLine: (String) -> Unit): String {
+        upload(null)
+        return try {
+            ssh.upload("$DIR/config", renderSettings(settings).byteInputStream())
+            run("esim", action, onLine)
+        } finally {
+            cleanUp()
+        }
+    }
+
     /**
      * Stops whatever is still running on the router, and removes the uploaded
      * files, which include the WiFi password and VPN keys.
@@ -123,8 +141,11 @@ class RouterScript(
                 set("FIRMWARE", if (config.firmwareSource == "LOCAL_FILE") "firmware.bin" else config.firmwareUrl)
                 flag("FIRMWARE_KEEP_SETTINGS", config.firmwareKeepConfig)
             }
-            return settings.entries.joinToString("") { (name, value) -> "$name=${shellQuote(value)}\n" }
+            return renderSettings(settings)
         }
+
+        fun renderSettings(settings: Map<String, String>): String =
+            settings.entries.joinToString("") { (name, value) -> "$name=${shellQuote(value)}\n" }
 
         /** Names of the script's package groups selected in [config]. */
         fun packageGroups(config: RouterConfiguration): List<String> = listOf(

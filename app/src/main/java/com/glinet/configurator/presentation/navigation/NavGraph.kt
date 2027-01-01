@@ -25,6 +25,7 @@ import androidx.navigation.compose.rememberNavController
 import com.glinet.configurator.core.connection.SshConnectionHolder
 import com.glinet.configurator.presentation.ui.comparison.ConfigurationComparisonScreen
 import com.glinet.configurator.presentation.ui.connection.RouterConnectionScreen
+import com.glinet.configurator.presentation.ui.esim.EsimScreen
 import com.glinet.configurator.presentation.ui.orchestrator.ConfigurationOrchestratorScreen
 import com.glinet.configurator.presentation.ui.settings.ConfigurationSettingsScreen
 
@@ -34,6 +35,7 @@ import com.glinet.configurator.presentation.ui.settings.ConfigurationSettingsScr
 object NavRoutes {
     const val CONNECTION = "connection"
     const val SETTINGS = "settings"
+    const val ESIM = "esim"
     const val ORCHESTRATOR = "orchestrator"
     const val COMPARISON = "comparison"
     const val COMPLETION = "completion"
@@ -79,6 +81,7 @@ fun NavGraph(
             ConfigurationSettingsScreen(
                 // Settings stay on the back stack so they can be corrected.
                 onProceed = { navController.navigate(NavRoutes.ORCHESTRATOR) },
+                onManageEsim = { navController.navigate(NavRoutes.ESIM) },
                 onBack = {
                     navController.navigate(NavRoutes.CONNECTION) {
                         popUpTo(NavRoutes.SETTINGS) { inclusive = true }
@@ -86,6 +89,11 @@ fun NavGraph(
                 },
                 sshConnectionHolder = sshConnectionHolder
             )
+        }
+
+        // eSIM card, a side trip from the settings
+        composable(NavRoutes.ESIM) {
+            EsimScreen(onBack = { navController.popBackStack() })
         }
 
         // Configuration Orchestrator Screen

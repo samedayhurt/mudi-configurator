@@ -45,7 +45,7 @@ import java.util.concurrent.Executors
 
 /**
  * QR Code Scanner composable using CameraX and ZXing.
- * Scans WireGuard config QR codes. Decoding happens on the device.
+ * Scans WireGuard configs and eSIM activation codes. Decoding happens on the device.
  *
  * @param onQrCodeScanned Callback when a QR code is successfully scanned
  * @param onDismiss Callback when scanner is dismissed

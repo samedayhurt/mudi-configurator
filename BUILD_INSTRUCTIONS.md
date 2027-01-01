@@ -54,6 +54,10 @@ of an earlier router.
 - `core/router/RouterScript.kt` turns the chosen settings into the script's
   settings file, uploads both and runs the steps.
 - `core/router/ConfigurationPlan.kt` decides which steps run, and in what order.
+- The eSIM part of the script (`do_esim`) is a small SGP.22 profile assistant that
+  uses only the modem's AT port, GNU wget and BusyBox. `core/router/EsimCard.kt` is
+  the app's side of it. Downloads need OpenSSL: curl as OpenWrt 22.03 and later
+  build it cannot read GSMA certificates.
 - `presentation/ui/` has the screens. Much of `domain/` and `data/` is left from an
   earlier design and is not used by them.
 

@@ -77,6 +77,7 @@ import com.glinet.configurator.presentation.ui.components.QrCodeScanner
 @Composable
 fun ConfigurationSettingsScreen(
     onProceed: () -> Unit,
+    onManageEsim: () -> Unit,
     onBack: () -> Unit = {},
     sshConnectionHolder: SshConnectionHolder,
     viewModel: ConfigurationSettingsViewModel = hiltViewModel(),
@@ -166,6 +167,12 @@ fun ConfigurationSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedButton(onClick = onManageEsim, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.SimCard, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Manage eSIM card")
+            }
 
             // Network / SSID Section
             SettingsSection(

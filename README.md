@@ -4,7 +4,7 @@
 
 **One tap (or one command) to turn a GL.iNet travel router into a quieter, more private one.**
 
-![Version](https://img.shields.io/badge/version-1.1.0-7c3aed?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-1.2.0-7c3aed?style=for-the-badge)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=for-the-badge&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7f52ff?style=for-the-badge&logo=kotlin&logoColor=white)
 ![Shell](https://img.shields.io/badge/POSIX-shell_script-f59e0b?style=for-the-badge&logo=gnubash&logoColor=white)
@@ -43,6 +43,10 @@ Every setting is optional, and every one is **checked on the router afterwards**
 - 🚫 **IPv6**: turn it off to prevent leaks
 - 🌐 **DNS**: Cloudflare, Quad9, AdGuard, Mullvad and more, or your own, on every uplink including cellular and repeater
 - 🛡️ **VPN**: WireGuard or OpenVPN from your provider's file, with a kill switch
+
+### 💳 Swap carriers
+- ➕ **Install**: put eSIM profiles on a **physical eSIM card** in the router's SIM slot, from the operator's QR code or activation code
+- 🔀 **Switch**: change, rename or delete profiles without touching the SIM tray
 
 ### 🧹 Clean up
 - 🗑️ **Packages**: remove GL.iNet cloud, remote access and telemetry packages
@@ -112,6 +116,34 @@ In a hurry? Skip the file:
 - ✍️ In a settings file, everything between the outer quotes is taken literally, so
   `WIFI_PASSWORD='it's $5'` just works.
 
+## 💳 eSIM cards
+
+**The Mudi's firmware dropped eSIM management. This brings it back, right from your
+phone.** 📱
+
+A physical eSIM card (5ber, eSIM.me, sysmocom and others) looks like a normal SIM but
+stores several profiles. The router itself talks to the card and to the operator's
+server: no card reader, no extra app, no account. 🙌
+
+**📱 In the app:** connect, tap **Manage eSIM card**, scan the operator's QR code and
+tap **Install**. Then tap **Use this** on the profile you want.
+
+**💻 From a computer:**
+
+```sh
+./mudi-configure.sh --esim list              # 👀 what is on the card?
+./mudi-configure.sh --esim add               # ➕ asks for the activation code
+./mudi-configure.sh --esim enable ICCID      # 🔀 switch to a profile
+./mudi-configure.sh --esim rename ICCID Trip # 🏷️ call it something useful
+./mudi-configure.sh --esim delete ICCID      # 🗑️ gone for good
+```
+
+- 🌍 **Installing needs internet on the router**, by cable or another WiFi. Switching doesn't.
+- 🎟️ Most activation codes work **once**. Deleting a profile doesn't give the code back.
+- 📶 A new carrier may need its own APN, which you set on the router's web page.
+- 🕵️ The operator's server sees the card's number (EID) and the router's model, but this
+  tool doesn't send it the IMEI.
+
 ## 🔄 How a run works
 
 ```
@@ -159,7 +191,9 @@ Fix the cause and run it again: repeating a step is safe.
 | | |
 |---|---|
 | ✅ **Tested** | OpenWrt 21.02, 22.03 and 23.05 (iptables and nftables), in containers set up to resemble a Mudi. The app on an Android 14 emulator |
-| ⏳ **Not yet** | A physical Mudi, a real modem or IMEI change, and a complete firmware flash |
+| 🛰️ **On a real Mudi** | The configurator has been run on a physical GL-E750 |
+| 💳 **eSIM, simulated** | Installing, switching and deleting against a simulated card and operator server. The install sends the card exactly what [lpac](https://github.com/estkme-group/lpac) sends |
+| ⏳ **Not yet** | eSIM with a real card and operator, a real IMEI change, and a complete firmware flash |
 
 Tried it on real hardware? [Tell us how it went!](https://github.com/samedayhurt/mudi-configurator/issues) 🙌
 
@@ -172,6 +206,8 @@ Tried it on real hardware? [Tell us how it went!](https://github.com/samedayhurt
 | Can't reach the router after the restart | Join the **new** WiFi first. Hidden networks have to be added by hand |
 | A package could not be downloaded | The router has no internet. Connect it, then retry |
 | Image is not valid for this router | The firmware is for another model. Nothing was flashed |
+| No eSIM card found | The SIM slot needs a physical eSIM card. An ordinary SIM can't store profiles |
+| The operator's certificate could not be verified | Check the router's date first. If it is right, you can choose to go ahead: the card still checks the server itself |
 | Blue-merle refuses the firmware | Install the version its authors tested, or choose to go ahead anyway |
 
 ## 🛠️ Build it yourself
@@ -198,6 +234,7 @@ it.
 ## 🙏 Thanks
 
 - 📡 [SRLabs](https://srlabs.de/) for [Blue-merle](https://github.com/srlabs/blue-merle)
+- 💳 [lpac](https://github.com/estkme-group/lpac) and [OpenEUICC](https://github.com/estkme-group/openeuicc), whose work shows how eSIM cards really behave
 - 🛰️ [GL.iNet](https://www.gl-inet.com/) for the routers
 - 🐧 [OpenWrt](https://openwrt.org/) for the system they run on
 
