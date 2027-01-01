@@ -4,16 +4,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.glinet.configurator.core.config.ConfigurationHolder
 import com.glinet.configurator.core.config.RouterConfiguration
+import com.glinet.configurator.core.util.LocalFiles
 import com.glinet.configurator.core.util.RouterMacOui
 import com.glinet.configurator.data.datasource.remote.bluemerle.BlueMerleInstaller
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.io.IOException
+import java.security.SecureRandom
 import javax.inject.Inject
+import kotlin.random.asKotlinRandom
 
 /**
  * ViewModel for Configuration Settings screen.
@@ -21,11 +27,14 @@ import javax.inject.Inject
 @HiltViewModel
 class ConfigurationSettingsViewModel @Inject constructor(
     private val configurationHolder: ConfigurationHolder,
-    private val blueMerleInstaller: BlueMerleInstaller
+    private val blueMerleInstaller: BlueMerleInstaller,
+    private val localFiles: LocalFiles
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ConfigurationSettingsState())
     val uiState: StateFlow<ConfigurationSettingsState> = _uiState.asStateFlow()
+
+    private val random = SecureRandom().asKotlinRandom()
 
     init {
         // Try to load current router configuration and pre-fill values
@@ -39,17 +48,23 @@ class ConfigurationSettingsViewModel @Inject constructor(
     }
 
     /**
-     * Pre-fill the settings form with current router configuration
+     * Pre-fill the settings form with current router configuration.
+     *
+     * The MAC addresses are generated instead: filling in the current ones
+     * would "spoof" the router's own addresses.
      */
     private fun prefillFromCurrentConfig(config: RouterConfiguration) {
+        val provider = DnsProvider.entries.find {
+            it != DnsProvider.CUSTOM && it.primary == config.primaryDns && it.secondary == config.secondaryDns
+        } ?: if (config.dnsEnabled) DnsProvider.CUSTOM else _uiState.value.dnsProvider
         _uiState.update { state ->
             state.copy(
                 ssidName = config.ssidName.ifEmpty { state.ssidName },
                 hideSSID = config.hideSSID,
-                wanMac = config.wanMac.ifEmpty { state.wanMac },
-                radio0Mac = config.radio0Mac.ifEmpty { state.radio0Mac },
-                radio1Mac = state.radio1Mac, // Keep generated for radio1
+                radio0Enabled = config.radio0Enabled,
+                radio1Enabled = config.radio1Enabled,
                 hostname = config.hostname.ifEmpty { state.hostname },
+                dnsProvider = provider,
                 customPrimaryDns = config.primaryDns,
                 customSecondaryDns = config.secondaryDns,
                 dnsEnabled = config.dnsEnabled,
@@ -57,20 +72,12 @@ class ConfigurationSettingsViewModel @Inject constructor(
                 blockInboundWan = config.blockInboundWan,
                 installLuci = config.installLuci,
                 ttlBypassEnabled = config.ttlBypassEnabled,
-                ttlValue = config.ttlValue
+                ttlValue = config.ttlValue,
+                detectedRouterModel = config.routerModel,
+                currentFirmwareVersion = config.firmwareVersion
             )
         }
-
-        // Generate new MAC addresses if current ones are empty
-        if (_uiState.value.wanMac.isEmpty()) {
-            regenerateWanMac()
-        }
-        if (_uiState.value.radio0Mac.isEmpty()) {
-            regenerateRadio0Mac()
-        }
-        if (_uiState.value.radio1Mac.isEmpty()) {
-            regenerateRadio1Mac()
-        }
+        regenerateAllMacs()
     }
 
     // Network Settings
@@ -79,20 +86,11 @@ class ConfigurationSettingsViewModel @Inject constructor(
     }
 
     fun updateSsidName(name: String) {
-        val error = when {
-            name.isBlank() -> "SSID cannot be empty"
-            name.length > 32 -> "SSID must be 32 characters or less"
-            else -> null
-        }
-        _uiState.update { it.copy(ssidName = name, ssidError = error) }
+        _uiState.update { it.copy(ssidName = name, ssidError = SettingsValidation.ssidError(name)) }
     }
 
     fun updateSsidPassword(password: String) {
-        val error = when {
-            password.isNotEmpty() && password.length < 8 -> "Password must be at least 8 characters"
-            password.length > 63 -> "Password must be 63 characters or less"
-            else -> null
-        }
+        val error = if (password.isEmpty()) null else SettingsValidation.passwordError(password)
         _uiState.update { it.copy(ssidPassword = password, passwordError = error) }
     }
 
@@ -125,18 +123,18 @@ class ConfigurationSettingsViewModel @Inject constructor(
 
         // Ensure at least one of each type
         val password = StringBuilder()
-        password.append(lowercase.random())
-        password.append(uppercase.random())
-        password.append(digits.random())
-        password.append(special.random())
+        password.append(lowercase.random(random))
+        password.append(uppercase.random(random))
+        password.append(digits.random(random))
+        password.append(special.random(random))
 
         // Fill the rest randomly
         repeat(length - 4) {
-            password.append(allChars.random())
+            password.append(allChars.random(random))
         }
 
         // Shuffle the password
-        return password.toString().toList().shuffled().joinToString("")
+        return password.toString().toList().shuffled(random).joinToString("")
     }
 
     private fun generateRandomSsidName(): String {
@@ -150,8 +148,8 @@ class ConfigurationSettingsViewModel @Inject constructor(
             "Shield", "Guard", "Vault", "Fortress", "Tower", "Base",
             "Wolf", "Hawk", "Eagle", "Falcon", "Raven", "Fox"
         )
-        val number = (10..99).random()
-        return "${adjectives.random()}${nouns.random()}$number"
+        val number = (10..99).random(random)
+        return "${adjectives.random(random)}${nouns.random(random)}$number"
     }
 
     // DNS Settings
@@ -164,13 +162,15 @@ class ConfigurationSettingsViewModel @Inject constructor(
     }
 
     fun updateCustomPrimaryDns(dns: String) {
-        val error = if (dns.isNotBlank() && !isValidIp(dns)) "Invalid IP address" else null
-        _uiState.update { it.copy(customPrimaryDns = dns, dnsError = error) }
+        _uiState.update { it.copy(customPrimaryDns = dns, dnsError = dnsError(dns, it.customSecondaryDns)) }
     }
 
     fun updateCustomSecondaryDns(dns: String) {
-        _uiState.update { it.copy(customSecondaryDns = dns) }
+        _uiState.update { it.copy(customSecondaryDns = dns, dnsError = dnsError(it.customPrimaryDns, dns)) }
     }
+
+    private fun dnsError(vararg servers: String): String? =
+        if (servers.any { it.isNotEmpty() && !SettingsValidation.isValidIp(it) }) "Invalid IP address" else null
 
     // MAC Settings
     fun toggleMacRandomization() {
@@ -263,37 +263,32 @@ class ConfigurationSettingsViewModel @Inject constructor(
     }
 
     fun updateManualWanMac(mac: String) {
-        val error = if (mac.isNotBlank() && !RouterMacOui.isValidMacFormat(mac)) {
-            "Invalid MAC format (XX:XX:XX:XX:XX:XX)"
-        } else null
-        _uiState.update { it.copy(wanMac = mac.uppercase(), macError = error) }
+        _uiState.update { it.copy(wanMac = mac.uppercase(), macError = macError(mac)) }
     }
 
     fun updateManualRadio0Mac(mac: String) {
-        val error = if (mac.isNotBlank() && !RouterMacOui.isValidMacFormat(mac)) {
-            "Invalid MAC format (XX:XX:XX:XX:XX:XX)"
-        } else null
-        _uiState.update { it.copy(radio0Mac = mac.uppercase(), macError = error) }
+        _uiState.update { it.copy(radio0Mac = mac.uppercase(), macError = macError(mac)) }
     }
 
     fun updateManualRadio1Mac(mac: String) {
-        val error = if (mac.isNotBlank() && !RouterMacOui.isValidMacFormat(mac)) {
-            "Invalid MAC format (XX:XX:XX:XX:XX:XX)"
-        } else null
-        _uiState.update { it.copy(radio1Mac = mac.uppercase(), macError = error) }
+        _uiState.update { it.copy(radio1Mac = mac.uppercase(), macError = macError(mac)) }
     }
+
+    private fun macError(mac: String): String? =
+        if (mac.isEmpty() || RouterMacOui.isValidMacFormat(mac)) null
+        else "Not a usable MAC address (XX:XX:XX:XX:XX:XX)"
 
     fun toggleWirelessMacEnabled() {
         _uiState.update { it.copy(wirelessMacEnabled = !it.wirelessMacEnabled) }
     }
 
-    // Radio Settings
+    // Radio Settings. One radio always stays on, or the router loses its WiFi.
     fun toggleRadio0Enabled() {
-        _uiState.update { it.copy(radio0Enabled = !it.radio0Enabled) }
+        _uiState.update { it.copy(radio0Enabled = !it.radio0Enabled || !it.radio1Enabled) }
     }
 
     fun toggleRadio1Enabled() {
-        _uiState.update { it.copy(radio1Enabled = !it.radio1Enabled) }
+        _uiState.update { it.copy(radio1Enabled = !it.radio1Enabled || !it.radio0Enabled) }
     }
 
     fun selectRadio0TxPower(level: TxPowerLevel) {
@@ -310,13 +305,7 @@ class ConfigurationSettingsViewModel @Inject constructor(
     }
 
     fun updateHostname(hostname: String) {
-        val error = when {
-            hostname.isBlank() -> "Hostname cannot be empty"
-            !hostname.matches(Regex("^[a-zA-Z][a-zA-Z0-9-]*$")) -> "Invalid hostname format"
-            hostname.length > 63 -> "Hostname must be 63 characters or less"
-            else -> null
-        }
-        _uiState.update { it.copy(hostname = hostname, hostnameError = error) }
+        _uiState.update { it.copy(hostname = hostname, hostnameError = SettingsValidation.hostnameError(hostname)) }
     }
 
     /**
@@ -336,8 +325,8 @@ class ConfigurationSettingsViewModel @Inject constructor(
             "alpha", "beta", "delta", "gamma", "omega", "sigma",
             "prime", "main", "home", "office", "mobile", "travel"
         )
-        val number = (100..999).random()
-        return "${prefixes.random()}-${suffixes.random()}-$number"
+        val number = (100..999).random(random)
+        return "${prefixes.random(random)}-${suffixes.random(random)}-$number"
     }
 
     // Firewall Settings
@@ -431,11 +420,42 @@ class ConfigurationSettingsViewModel @Inject constructor(
 
     // VPN Settings
     fun selectVpnProtocol(protocol: VpnProtocol) {
-        _uiState.update { it.copy(vpnProtocol = protocol) }
+        _uiState.update {
+            it.copy(
+                vpnProtocol = protocol,
+                // A file for the other kind of VPN is of no use.
+                vpnConfigName = if (protocol == it.vpnProtocol) it.vpnConfigName else "",
+                vpnConfigContent = if (protocol == it.vpnProtocol) it.vpnConfigContent else "",
+                vpnError = null
+            )
+        }
     }
 
-    fun updateVpnConfigPath(path: String) {
-        _uiState.update { it.copy(vpnConfigPath = path) }
+    /** Loads a VPN configuration file chosen with the file picker. */
+    fun loadVpnFile(uri: String) {
+        viewModelScope.launch {
+            try {
+                val (name, content) = withContext(Dispatchers.IO) {
+                    localFiles.displayName(uri) to localFiles.readText(uri)
+                }
+                setVpnConfig(name, content)
+            } catch (e: IOException) {
+                _uiState.update { it.copy(vpnError = "Could not read the file: ${e.message}") }
+            } catch (e: SecurityException) {
+                _uiState.update { it.copy(vpnError = "Could not read the file: ${e.message}") }
+            }
+        }
+    }
+
+    fun setVpnConfig(name: String, content: String) {
+        val protocol = SettingsValidation.vpnProtocolOf(content)
+        _uiState.update {
+            if (protocol == null) {
+                it.copy(vpnError = "This is neither a WireGuard nor an OpenVPN configuration")
+            } else {
+                it.copy(vpnProtocol = protocol, vpnConfigName = name, vpnConfigContent = content, vpnError = null)
+            }
+        }
     }
 
     fun toggleVpnKillSwitch() {
@@ -447,6 +467,10 @@ class ConfigurationSettingsViewModel @Inject constructor(
         _uiState.update { it.copy(installBlueMerle = !it.installBlueMerle) }
     }
 
+    fun toggleBlueMerleAllowUntested() {
+        _uiState.update { it.copy(blueMerleAllowUntested = !it.blueMerleAllowUntested) }
+    }
+
     fun toggleChangeImei() {
         _uiState.update { it.copy(changeImei = !it.changeImei) }
     }
@@ -455,7 +479,7 @@ class ConfigurationSettingsViewModel @Inject constructor(
         val filtered = imei.filter { it.isDigit() }.take(15)
         val error = when {
             filtered.isNotEmpty() && filtered.length != 15 -> "IMEI must be 15 digits"
-            filtered.isNotEmpty() && !isValidImei(filtered) -> "Invalid IMEI checksum"
+            filtered.isNotEmpty() && !SettingsValidation.isValidImei(filtered) -> "Invalid IMEI checksum"
             else -> null
         }
         _uiState.update { it.copy(newImei = filtered, imeiError = error) }
@@ -468,10 +492,10 @@ class ConfigurationSettingsViewModel @Inject constructor(
             "35407006",
             "86769703",
             "35457006"
-        ).random()
-        val serial = (100000..999999).random().toString()
+        ).random(random)
+        val serial = (100000..999999).random(random).toString()
         val partialImei = tac + serial
-        val checkDigit = calculateLuhnCheckDigit(partialImei)
+        val checkDigit = SettingsValidation.luhnCheckDigit(partialImei)
         _uiState.update { it.copy(newImei = partialImei + checkDigit, imeiError = null) }
     }
 
@@ -554,57 +578,19 @@ class ConfigurationSettingsViewModel @Inject constructor(
         _uiState.update { it.copy(firmwareKeepConfig = !it.firmwareKeepConfig) }
     }
 
-    fun updateFirmwareStatus(message: String?) {
-        _uiState.update { it.copy(firmwareStatusMessage = message) }
-    }
-
-    fun updateFirmwareDownloadProgress(progress: Int) {
-        _uiState.update { it.copy(firmwareDownloadProgress = progress) }
-    }
-
-    fun updateFirmwareUploadProgress(progress: Int) {
-        _uiState.update { it.copy(firmwareUploadProgress = progress) }
-    }
-
-    fun updateDetectedRouterModel(model: String) {
-        _uiState.update { it.copy(detectedRouterModel = model) }
-    }
-
-    fun updateCurrentFirmwareVersion(version: String) {
-        _uiState.update { it.copy(currentFirmwareVersion = version) }
-    }
-
-    // Validation helpers
-    private fun isValidIp(ip: String): Boolean {
-        val pattern = Regex("^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$")
-        return pattern.matches(ip)
-    }
-
-    private fun isValidImei(imei: String): Boolean {
-        if (imei.length != 15) return false
-        return calculateLuhnCheckDigit(imei.substring(0, 14)) == imei.last().toString()
-    }
-
-    private fun calculateLuhnCheckDigit(number: String): String {
-        var sum = 0
-        for (i in number.indices) {
-            var digit = number[i].digitToInt()
-            if (i % 2 == 1) {
-                digit *= 2
-                if (digit > 9) digit -= 9
-            }
-            sum += digit
+    fun selectFirmwareFile(uri: String) {
+        viewModelScope.launch {
+            val name = withContext(Dispatchers.IO) { localFiles.displayName(uri) }
+            _uiState.update { it.copy(firmwareFileUri = uri, firmwareFileName = name) }
         }
-        return ((10 - (sum % 10)) % 10).toString()
     }
 
     /**
-     * Build configuration parameters for orchestration and save to holder
+     * Hands the chosen settings to the configuration screen.
      */
-    fun buildConfigurationParams(): Map<String, Any> {
+    fun saveConfiguration() {
         val state = _uiState.value
 
-        // Create the RouterConfiguration and save to holder
         val config = RouterConfiguration(
             ssidEnabled = state.ssidEnabled,
             ssidName = state.ssidName,
@@ -642,68 +628,20 @@ class ConfigurationSettingsViewModel @Inject constructor(
             removeGlGps = state.removeGlGps,
             removeGlSiderouter = state.removeGlSiderouter,
             vpnProtocol = state.vpnProtocol.name,
-            vpnConfigPath = state.vpnConfigPath,
+            vpnConfigContent = state.vpnConfigContent,
             vpnKillSwitch = state.vpnKillSwitch,
             installBlueMerle = state.installBlueMerle,
             blueMerleSource = state.blueMerleSource.name,
-            blueMerleVersion = state.blueMerleFetchedVersion ?: state.blueMerleVersion,
+            blueMerleVersion = state.blueMerleVersion,
+            blueMerleAllowUntested = state.blueMerleAllowUntested,
             changeImei = state.changeImei,
             newImei = state.newImei,
             upgradeFirmware = state.upgradeFirmware,
-            firmwareUrl = state.firmwareUrl,
+            firmwareUrl = if (state.firmwareSource == FirmwareSource.LOCAL_FILE) state.firmwareFileUri else state.firmwareUrl,
             firmwareSource = state.firmwareSource.name,
             firmwareKeepConfig = state.firmwareKeepConfig
         )
 
         configurationHolder.setConfiguration(config)
-
-        // Return map for backward compatibility
-        return mapOf(
-            "ssidEnabled" to state.ssidEnabled,
-            "ssidName" to state.ssidName,
-            "ssidPassword" to state.ssidPassword,
-            "hideSSID" to state.hideSSID,
-            "dnsEnabled" to state.dnsEnabled,
-            "primaryDns" to state.effectivePrimaryDns,
-            "secondaryDns" to state.effectiveSecondaryDns,
-            "macRandomizationEnabled" to state.macRandomizationEnabled,
-            "wanMac" to state.wanMac,
-            "radio0Mac" to state.radio0Mac,
-            "radio1Mac" to state.radio1Mac,
-            "wirelessMacEnabled" to state.wirelessMacEnabled,
-            "radio0Enabled" to state.radio0Enabled,
-            "radio1Enabled" to state.radio1Enabled,
-            "radio0TxPower" to state.radio0TxPower.dbm,
-            "radio1TxPower" to state.radio1TxPower.dbm,
-            "hostnameEnabled" to state.hostnameEnabled,
-            "hostname" to state.hostname,
-            "disableIpv6" to state.disableIpv6,
-            "installLuci" to state.installLuci,
-            "blockInboundWan" to state.blockInboundWan,
-            "ttlBypassEnabled" to state.ttlBypassEnabled,
-            "ttlValue" to state.ttlValue,
-            "removeGlCloud" to state.removeGlCloud,
-            "removeGlMqtt" to state.removeGlMqtt,
-            "removeGlRtty" to state.removeGlRtty,
-            "removeGlTraffic" to state.removeGlTraffic,
-            "removeGlBigdata" to state.removeGlBigdata,
-            "removeGlUpload" to state.removeGlUpload,
-            "removeGlSdk4Cloud" to state.removeGlSdk4Cloud,
-            "removeGlDdns" to state.removeGlDdns,
-            "removeGlS2s" to state.removeGlS2s,
-            "removeGlTertf" to state.removeGlTertf,
-            "removeGlGps" to state.removeGlGps,
-            "removeGlSiderouter" to state.removeGlSiderouter,
-            "vpnProtocol" to state.vpnProtocol.name,
-            "vpnConfigPath" to state.vpnConfigPath,
-            "vpnKillSwitch" to state.vpnKillSwitch,
-            "installBlueMerle" to state.installBlueMerle,
-            "changeImei" to state.changeImei,
-            "newImei" to state.newImei,
-            "upgradeFirmware" to state.upgradeFirmware,
-            "firmwareUrl" to state.firmwareUrl,
-            "firmwareSource" to state.firmwareSource.name,
-            "firmwareKeepConfig" to state.firmwareKeepConfig
-        )
     }
 }

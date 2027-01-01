@@ -17,7 +17,7 @@ enum class DnsProvider(val displayName: String, val primary: String, val seconda
     OPENDNS_FAMILY("OpenDNS (Family)", "208.67.222.123", "208.67.220.123"),
     ADGUARD("AdGuard", "94.140.14.14", "94.140.15.15"),
     ADGUARD_FAMILY("AdGuard (Family)", "94.140.14.15", "94.140.15.16"),
-    MULLVAD("Mullvad", "100.64.0.1", "100.64.0.2"),
+    MULLVAD("Mullvad (only works inside a Mullvad VPN)", "100.64.0.1", "100.64.0.2"),
     CUSTOM("Custom", "", "")
 }
 
@@ -31,19 +31,10 @@ enum class VpnProtocol(val displayName: String) {
 }
 
 /**
- * VPN config source options
- */
-enum class VpnConfigSource {
-    NONE,
-    FILE,
-    QR_CODE
-}
-
-/**
  * BlueMerle installation source options
  */
 enum class BlueMerleSource(val displayName: String) {
-    OPKG("Install from opkg repository"),
+    OPKG("From a package feed already on the router"),
     GITHUB_LATEST("Install latest from GitHub"),
     GITHUB_SPECIFIC("Install specific version from GitHub")
 }
@@ -61,6 +52,7 @@ enum class FirmwareSource(val displayName: String) {
  * TX power level options for wireless radios
  */
 enum class TxPowerLevel(val dbm: Int, val label: String) {
+    KEEP(0, "Keep current"),
     LOW(10, "Low (10 dBm)"),
     MEDIUM(17, "Medium (17 dBm)"),
     HIGH(20, "High (20 dBm)")
@@ -98,8 +90,8 @@ data class ConfigurationSettingsState(
     // Radio Settings
     val radio0Enabled: Boolean = true,  // 2.4GHz enabled by default
     val radio1Enabled: Boolean = true,  // 5GHz enabled by default
-    val radio0TxPower: TxPowerLevel = TxPowerLevel.MEDIUM,
-    val radio1TxPower: TxPowerLevel = TxPowerLevel.MEDIUM,
+    val radio0TxPower: TxPowerLevel = TxPowerLevel.KEEP,
+    val radio1TxPower: TxPowerLevel = TxPowerLevel.KEEP,
 
     // Hostname Settings
     val hostnameEnabled: Boolean = true,
@@ -130,15 +122,16 @@ data class ConfigurationSettingsState(
 
     // VPN Settings
     val vpnProtocol: VpnProtocol = VpnProtocol.NONE,
-    val vpnConfigPath: String = "",
+    val vpnConfigName: String = "",
     val vpnConfigContent: String = "",
-    val vpnConfigSource: VpnConfigSource = VpnConfigSource.NONE,
+    val vpnError: String? = null,
     val vpnKillSwitch: Boolean = true,
 
     // BlueMerle Settings
     val installBlueMerle: Boolean = false,
     val blueMerleSource: BlueMerleSource = BlueMerleSource.GITHUB_LATEST,
     val blueMerleVersion: String = "latest",
+    val blueMerleAllowUntested: Boolean = false,
     val blueMerleFetchedVersion: String? = null,
     val blueMerleFetching: Boolean = false,
     val changeImei: Boolean = false,
@@ -147,14 +140,12 @@ data class ConfigurationSettingsState(
     // Firmware Settings
     val upgradeFirmware: Boolean = false,
     val firmwareUrl: String = "",
+    val firmwareFileUri: String = "",
+    val firmwareFileName: String = "",
     val firmwareSource: FirmwareSource = FirmwareSource.NONE,
     val firmwareKeepConfig: Boolean = false,
     val detectedRouterModel: String = "",
     val currentFirmwareVersion: String = "",
-    val firmwareDownloadProgress: Int = 0,
-    val firmwareUploadProgress: Int = 0,
-    val firmwareStatusMessage: String? = null,
-    val isFetchingFirmwareInfo: Boolean = false,
 
     // Validation errors
     val ssidError: String? = null,
@@ -165,21 +156,39 @@ data class ConfigurationSettingsState(
     val imeiError: String? = null
 ) {
     /**
+     * True when the firmware upgrade erases the router, which leaves nothing
+     * else to apply in this run.
+     */
+    val isFirmwareOnly: Boolean
+        get() = upgradeFirmware && !firmwareKeepConfig
+
+    /**
      * Check if form is valid for proceeding
      */
     val isValid: Boolean
-        get() = ssidError == null &&
-                passwordError == null &&
-                dnsError == null &&
-                macError == null &&
-                hostnameError == null &&
-                imeiError == null &&
-                (!ssidEnabled || (ssidName.isNotBlank() && ssidPassword.length >= 8)) &&
-                (!dnsEnabled || dnsProvider != DnsProvider.CUSTOM ||
-                    (customPrimaryDns.isNotBlank())) &&
-                (!macRandomizationEnabled || wanMac.isNotBlank()) &&
-                (!hostnameEnabled || hostname.isNotBlank()) &&
-                (!changeImei || newImei.length == 15)
+        get() = isFirmwareValid && (isFirmwareOnly || areSettingsValid)
+
+    private val isFirmwareValid: Boolean
+        get() = !upgradeFirmware || when (firmwareSource) {
+            FirmwareSource.NONE -> false
+            FirmwareSource.URL -> SettingsValidation.isHttpUrl(firmwareUrl)
+            FirmwareSource.LOCAL_FILE -> firmwareFileUri.isNotEmpty()
+        }
+
+    private val areSettingsValid: Boolean
+        get() = (!ssidEnabled || SettingsValidation.ssidError(ssidName) == null &&
+                    SettingsValidation.passwordError(ssidPassword) == null) &&
+                (!dnsEnabled || SettingsValidation.isValidIp(effectivePrimaryDns) &&
+                    (effectiveSecondaryDns.isEmpty() || SettingsValidation.isValidIp(effectiveSecondaryDns))) &&
+                (!macRandomizationEnabled || RouterMacOui.isValidMacFormat(wanMac) &&
+                    (!wirelessMacEnabled || RouterMacOui.isValidMacFormat(radio0Mac) &&
+                        RouterMacOui.isValidMacFormat(radio1Mac))) &&
+                (!hostnameEnabled || SettingsValidation.hostnameError(hostname) == null) &&
+                (vpnProtocol == VpnProtocol.NONE ||
+                    SettingsValidation.vpnProtocolOf(vpnConfigContent) == vpnProtocol) &&
+                (!installBlueMerle || blueMerleSource != BlueMerleSource.GITHUB_SPECIFIC ||
+                    SettingsValidation.isReleaseNumber(blueMerleVersion)) &&
+                (!installBlueMerle || !changeImei || SettingsValidation.isValidImei(newImei))
 
     /**
      * Get the effective DNS servers based on selection

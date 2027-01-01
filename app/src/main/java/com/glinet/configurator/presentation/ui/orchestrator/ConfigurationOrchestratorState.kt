@@ -38,8 +38,6 @@ enum class StepStatus {
  * @param errorMessage Error message if any step fails
  * @param isAutoStartEnabled Whether orchestration should auto-start
  * @param completedStepsCount Number of completed steps
- * @param showResumeDialog Whether to show the resume configuration dialog
- * @param savedProgress Saved progress data if available for resume
  * @param showSsidReconnectionPrompt Whether to show the SSID reconnection dialog
  * @param newSsidName The new SSID name to prompt user to connect to
  * @param isReconnecting Whether SSH reconnection is in progress
@@ -54,8 +52,6 @@ data class ConfigurationOrchestratorState(
     val isAutoStartEnabled: Boolean = false,
     val completedStepsCount: Int = 0,
     val terminalLines: List<TerminalLine> = emptyList(),
-    val showResumeDialog: Boolean = false,
-    val savedProgress: com.glinet.configurator.data.model.ConfigurationProgress? = null,
     val showSsidReconnectionPrompt: Boolean = false,
     val newSsidName: String? = null,
     val isReconnecting: Boolean = false,

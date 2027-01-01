@@ -85,8 +85,8 @@ data class RouterConfiguration(
     // Radio Settings
     val radio0Enabled: Boolean = true,   // 2.4GHz radio enable/disable
     val radio1Enabled: Boolean = true,   // 5GHz radio enable/disable
-    val radio0TxPower: Int = 17,         // 2.4GHz TX power in dBm
-    val radio1TxPower: Int = 17,         // 5GHz TX power in dBm
+    val radio0TxPower: Int = 0,          // 2.4GHz TX power in dBm, 0 = leave as it is
+    val radio1TxPower: Int = 0,          // 5GHz TX power in dBm, 0 = leave as it is
 
     // Hostname Settings
     val hostnameEnabled: Boolean = false,
@@ -117,7 +117,6 @@ data class RouterConfiguration(
 
     // VPN Settings
     val vpnProtocol: String = "NONE",
-    val vpnConfigPath: String = "",
     val vpnConfigContent: String = "",
     val vpnKillSwitch: Boolean = false,
 
@@ -125,6 +124,7 @@ data class RouterConfiguration(
     val installBlueMerle: Boolean = false,
     val blueMerleSource: String = "GITHUB_LATEST",
     val blueMerleVersion: String = "latest",
+    val blueMerleAllowUntested: Boolean = false,
     val changeImei: Boolean = false,
     val newImei: String = "",
 
@@ -132,63 +132,9 @@ data class RouterConfiguration(
     val upgradeFirmware: Boolean = false,
     val firmwareUrl: String = "",
     val firmwareSource: String = "NONE",
-    val firmwareKeepConfig: Boolean = false
-) {
-    companion object {
-        /**
-         * Create RouterConfiguration from a Map (for backward compatibility)
-         */
-        fun fromMap(map: Map<String, Any>): RouterConfiguration {
-            return RouterConfiguration(
-                ssidEnabled = map["ssidEnabled"] as? Boolean ?: false,
-                ssidName = map["ssidName"] as? String ?: "",
-                ssidPassword = map["ssidPassword"] as? String ?: "",
-                hideSSID = map["hideSSID"] as? Boolean ?: false,
-                dnsEnabled = map["dnsEnabled"] as? Boolean ?: false,
-                primaryDns = map["primaryDns"] as? String ?: "",
-                secondaryDns = map["secondaryDns"] as? String ?: "",
-                macRandomizationEnabled = map["macRandomizationEnabled"] as? Boolean ?: false,
-                wanMac = map["wanMac"] as? String ?: "",
-                radio0Mac = map["radio0Mac"] as? String ?: "",
-                radio1Mac = map["radio1Mac"] as? String ?: "",
-                wirelessMacEnabled = map["wirelessMacEnabled"] as? Boolean ?: false,
-                radio0Enabled = map["radio0Enabled"] as? Boolean ?: true,
-                radio1Enabled = map["radio1Enabled"] as? Boolean ?: true,
-                radio0TxPower = map["radio0TxPower"] as? Int ?: 17,
-                radio1TxPower = map["radio1TxPower"] as? Int ?: 17,
-                hostnameEnabled = map["hostnameEnabled"] as? Boolean ?: false,
-                hostname = map["hostname"] as? String ?: "",
-                disableIpv6 = map["disableIpv6"] as? Boolean ?: false,
-                installLuci = map["installLuci"] as? Boolean ?: false,
-                blockInboundWan = map["blockInboundWan"] as? Boolean ?: false,
-                ttlBypassEnabled = map["ttlBypassEnabled"] as? Boolean ?: false,
-                ttlValue = map["ttlValue"] as? Int ?: 65,
-                removeGlCloud = map["removeGlCloud"] as? Boolean ?: false,
-                removeGlMqtt = map["removeGlMqtt"] as? Boolean ?: false,
-                removeGlRtty = map["removeGlRtty"] as? Boolean ?: false,
-                removeGlTraffic = map["removeGlTraffic"] as? Boolean ?: false,
-                removeGlBigdata = map["removeGlBigdata"] as? Boolean ?: false,
-                removeGlUpload = map["removeGlUpload"] as? Boolean ?: false,
-                removeGlSdk4Cloud = map["removeGlSdk4Cloud"] as? Boolean ?: false,
-                removeGlDdns = map["removeGlDdns"] as? Boolean ?: false,
-                removeGlS2s = map["removeGlS2s"] as? Boolean ?: false,
-                removeGlTertf = map["removeGlTertf"] as? Boolean ?: false,
-                removeGlGps = map["removeGlGps"] as? Boolean ?: false,
-                removeGlSiderouter = map["removeGlSiderouter"] as? Boolean ?: false,
-                vpnProtocol = map["vpnProtocol"] as? String ?: "NONE",
-                vpnConfigPath = map["vpnConfigPath"] as? String ?: "",
-                vpnConfigContent = map["vpnConfigContent"] as? String ?: "",
-                vpnKillSwitch = map["vpnKillSwitch"] as? Boolean ?: false,
-                installBlueMerle = map["installBlueMerle"] as? Boolean ?: false,
-                blueMerleSource = map["blueMerleSource"] as? String ?: "GITHUB_LATEST",
-                blueMerleVersion = map["blueMerleVersion"] as? String ?: "latest",
-                changeImei = map["changeImei"] as? Boolean ?: false,
-                newImei = map["newImei"] as? String ?: "",
-                upgradeFirmware = map["upgradeFirmware"] as? Boolean ?: false,
-                firmwareUrl = map["firmwareUrl"] as? String ?: "",
-                firmwareSource = map["firmwareSource"] as? String ?: "NONE",
-                firmwareKeepConfig = map["firmwareKeepConfig"] as? Boolean ?: false
-            )
-        }
-    }
-}
+    val firmwareKeepConfig: Boolean = false,
+
+    // Read from the router, never sent to it
+    val routerModel: String = "",
+    val firmwareVersion: String = ""
+)

@@ -1,6 +1,7 @@
 package com.glinet.configurator.core.util
 
-import kotlin.random.Random
+import java.security.SecureRandom
+import kotlin.random.asKotlinRandom
 
 /**
  * Represents a MAC address OUI (Organizationally Unique Identifier) for router/AP manufacturers.
@@ -22,6 +23,8 @@ data class MacOui(
  * with common network equipment.
  */
 object RouterMacOui {
+
+    private val random = SecureRandom().asKotlinRandom()
 
     /**
      * List of OUIs from client devices (phones, tablets, laptops).
@@ -643,7 +646,7 @@ object RouterMacOui {
      * @return A randomly generated MAC address string (format: XX:XX:XX:XX:XX:XX)
      */
     fun generateRandomMac(): String {
-        val oui = ouiList.random()
+        val oui = ouiList.random(random)
         return generateMacWithOui(oui.oui)
     }
 
@@ -655,7 +658,7 @@ object RouterMacOui {
      * @return A randomly generated MAC address string (format: XX:XX:XX:XX:XX:XX)
      */
     fun generateClientDeviceMac(): String {
-        val oui = clientDeviceOuiList.random()
+        val oui = clientDeviceOuiList.random(random)
         return generateMacWithOui(oui.oui)
     }
 
@@ -669,7 +672,7 @@ object RouterMacOui {
         val vendorOuis = getOuisForVendor(vendor)
         if (vendorOuis.isEmpty()) return null
 
-        val oui = vendorOuis.random()
+        val oui = vendorOuis.random(random)
         return generateMacWithOui(oui.oui)
     }
 
@@ -684,7 +687,7 @@ object RouterMacOui {
         val vendorOuis = getClientDeviceOuisForVendor(vendor)
         if (vendorOuis.isEmpty()) return null
 
-        val oui = vendorOuis.random()
+        val oui = vendorOuis.random(random)
         return generateMacWithOui(oui.oui)
     }
 
@@ -696,7 +699,7 @@ object RouterMacOui {
      */
     fun generateMacWithOui(oui: String): String {
         val nicBytes = ByteArray(3)
-        Random.nextBytes(nicBytes)
+        random.nextBytes(nicBytes)
 
         // Ensure the second nibble of first byte indicates locally administered
         // Actually, for spoofing we want to look like real vendor hardware,
@@ -716,8 +719,9 @@ object RouterMacOui {
      * @return True if format is valid
      */
     fun isValidMacFormat(mac: String): Boolean {
-        val pattern = Regex("^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$")
-        return pattern.matches(mac)
+        val pattern = Regex("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
+        // An odd first octet is a multicast address, which no interface may have.
+        return pattern.matches(mac) && mac.substring(0, 2).toInt(16) % 2 == 0
     }
 
     /**
@@ -749,12 +753,12 @@ object RouterMacOui {
         val vendorOuis = getOuisForVendor(vendor)
         if (vendorOuis.isEmpty()) {
             // Fallback to random OUI if vendor not found
-            val randomOui = ouiList.random()
+            val randomOui = ouiList.random(random)
             return generateRelatedMacsWithOui(randomOui.oui, count)
         }
 
         // Use a random OUI from the vendor's list
-        val oui = vendorOuis.random()
+        val oui = vendorOuis.random(random)
         return generateRelatedMacsWithOui(oui.oui, count)
     }
 

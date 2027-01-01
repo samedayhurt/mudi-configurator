@@ -85,3 +85,11 @@ lint/tmp/
 
 # Kotlin
 .kotlin/
+
+# Settings and router backups made by scripts/mudi-configure.sh (they hold passwords)
+mudi.conf
+mudi-backup-*.tar.gz
+
+# Signing keys
+*.jks
+*.keystore

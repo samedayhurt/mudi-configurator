@@ -3,6 +3,8 @@ package com.glinet.configurator.data.datasource.remote.bluemerle
 import com.glinet.configurator.domain.exception.SshException
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import timber.log.Timber
@@ -11,7 +13,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Handles BlueMerle installation from GitHub releases.
+ * Looks up BlueMerle releases on GitHub. The router downloads and installs them itself.
  *
  * BlueMerle is a tool for managing GL-iNet router modem IMEI randomization.
  * GitHub: https://github.com/srlabs/blue-merle
@@ -139,7 +141,16 @@ class BlueMerleInstaller @Inject constructor(
      */
     @Throws(SshException::class)
     suspend fun fetchSpecificRelease(version: String): ReleaseInfo {
-        val tagName = if (version.startsWith("v")) version else "v$version"
+        // Upstream has used both "v3.0" and "3.1" as tag names.
+        val bare = version.removePrefix("v")
+        return try {
+            fetchTag(bare)
+        } catch (e: SshException) {
+            fetchTag("v$bare")
+        }
+    }
+
+    private fun fetchTag(tagName: String): ReleaseInfo {
         Timber.tag(TAG).d("Fetching BlueMerle release: $tagName")
 
         try {
@@ -203,8 +214,11 @@ class BlueMerleInstaller @Inject constructor(
      * @throws SshException if fetching from GitHub fails
      */
     @Throws(SshException::class)
-    suspend fun fetchReleaseInfo(source: InstallSource, version: String? = null): ReleaseInfo? {
-        return when (source) {
+    suspend fun fetchReleaseInfo(
+        source: InstallSource,
+        version: String? = null
+    ): ReleaseInfo? = withContext(Dispatchers.IO) {
+        when (source) {
             InstallSource.OPKG -> null
             InstallSource.GITHUB_LATEST -> fetchLatestRelease()
             InstallSource.GITHUB_SPECIFIC -> {
@@ -214,47 +228,5 @@ class BlueMerleInstaller @Inject constructor(
                 fetchSpecificRelease(version)
             }
         }
-    }
-
-    /**
-     * Validates a version string format.
-     *
-     * @param version The version string to validate
-     * @return true if valid format (e.g., "1.0.0", "v1.0.0")
-     */
-    fun isValidVersionFormat(version: String): Boolean {
-        val cleanVersion = version.removePrefix("v")
-        return cleanVersion.matches(Regex("^\\d+\\.\\d+\\.\\d+(-[a-zA-Z0-9.]+)?$"))
-    }
-
-    /**
-     * Generates wget command for downloading BlueMerle from GitHub.
-     *
-     * @param releaseInfo The release information containing download URL
-     * @param remotePath The path on router where to save the file (default: /tmp/blue-merle.ipk)
-     * @return The wget command string
-     */
-    fun generateWgetCommand(releaseInfo: ReleaseInfo, remotePath: String = "/tmp/blue-merle.ipk"): String {
-        return "wget -O $remotePath '${releaseInfo.downloadUrl}'"
-    }
-
-    /**
-     * Generates opkg install command for the downloaded .ipk file.
-     *
-     * @param ipkPath Path to the .ipk file on router
-     * @return The opkg install command string
-     */
-    fun generateInstallCommand(ipkPath: String = "/tmp/blue-merle.ipk"): String {
-        return "opkg install $ipkPath"
-    }
-
-    /**
-     * Generates cleanup command to remove the downloaded .ipk file.
-     *
-     * @param ipkPath Path to the .ipk file on router
-     * @return The rm command string
-     */
-    fun generateCleanupCommand(ipkPath: String = "/tmp/blue-merle.ipk"): String {
-        return "rm -f $ipkPath"
     }
 }

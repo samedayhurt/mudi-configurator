@@ -1,14 +1,13 @@
 package com.glinet.configurator.app.di
 
 import android.content.Context
-import androidx.room.Room
-import com.glinet.configurator.data.datasource.local.database.AppDatabase
+import com.glinet.configurator.core.connection.SshConnectionHolder
+import com.glinet.configurator.core.router.RouterScript
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import timber.log.Timber
 import javax.inject.Singleton
 
 /**
@@ -27,28 +26,14 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object AppModule {
 
-    /**
-     * Provides the Room database instance.
-     *
-     * The database is created on first access and cached as a singleton.
-     * This ensures a single database connection for the entire application.
-     *
-     * @param context The application context needed to create the database
-     * @return A singleton instance of [AppDatabase]
-     */
+    /** Provides the router script, read from the copy bundled with the app. */
     @Provides
     @Singleton
-    fun provideAppDatabase(
-        @ApplicationContext context: Context
-    ): AppDatabase {
-        Timber.d("Creating AppDatabase instance")
-        return Room.databaseBuilder(
-            context,
-            AppDatabase::class.java,
-            "mudi_configurator_db"
-        )
-            .fallbackToDestructiveMigration()
-            .build()
+    fun provideRouterScript(
+        @ApplicationContext context: Context,
+        sshConnectionHolder: SshConnectionHolder
+    ): RouterScript = RouterScript(sshConnectionHolder) {
+        context.assets.open(RouterScript.ASSET_NAME).use { it.readBytes() }
     }
 
     /**

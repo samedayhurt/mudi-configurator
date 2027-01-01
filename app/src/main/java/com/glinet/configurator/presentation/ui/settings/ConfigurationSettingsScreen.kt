@@ -1,5 +1,7 @@
 package com.glinet.configurator.presentation.ui.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +28,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -57,10 +61,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.glinet.configurator.core.connection.SshConnectionHolder
 import com.glinet.configurator.presentation.ui.components.ConnectionStatusBar
+import com.glinet.configurator.presentation.ui.components.QrCodeScanner
 
 /**
  * Configuration Settings screen for customizing router setup options.
@@ -68,13 +76,37 @@ import com.glinet.configurator.presentation.ui.components.ConnectionStatusBar
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConfigurationSettingsScreen(
-    onProceed: (Map<String, Any>) -> Unit,
+    onProceed: () -> Unit,
     onBack: () -> Unit = {},
     sshConnectionHolder: SshConnectionHolder,
     viewModel: ConfigurationSettingsViewModel = hiltViewModel(),
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var showPassword by remember { mutableStateOf(false) }
+    var showQrScanner by remember { mutableStateOf(false) }
+    // Any file type: Android does not know .conf, .ovpn or firmware .bin files.
+    val vpnFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.loadVpnFile(it.toString()) }
+    }
+    val firmwareFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.selectFirmwareFile(it.toString()) }
+    }
+
+    if (showQrScanner) {
+        Dialog(
+            onDismissRequest = { showQrScanner = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            QrCodeScanner(
+                onQrCodeScanned = {
+                    showQrScanner = false
+                    viewModel.setVpnConfig("Scanned QR code", it)
+                },
+                onDismiss = { showQrScanner = false }
+            )
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -105,13 +137,17 @@ fun ConfigurationSettingsScreen(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "Enabled: ${uiState.enabledFeaturesSummary}",
+                    text = if (uiState.isFirmwareOnly) "Firmware upgrade and factory reset only"
+                    else "Enabled: ${uiState.enabledFeaturesSummary}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
                 Button(
-                    onClick = { onProceed(viewModel.buildConfigurationParams()) },
+                    onClick = {
+                        viewModel.saveConfiguration()
+                        onProceed()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = uiState.isValid
                 ) {
@@ -175,7 +211,16 @@ fun ConfigurationSettingsScreen(
                         onValueChange = viewModel::updateSsidPassword,
                         label = { Text("WiFi Password") },
                         modifier = Modifier.weight(1f),
-                        visualTransformation = PasswordVisualTransformation(),
+                        visualTransformation = if (showPassword) VisualTransformation.None
+                        else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showPassword = !showPassword }) {
+                                Icon(
+                                    imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (showPassword) "Hide password" else "Show password"
+                                )
+                            }
+                        },
                         isError = uiState.passwordError != null,
                         supportingText = uiState.passwordError?.let { { Text(it) } }
                             ?: { Text("Minimum 8 characters") },
@@ -328,7 +373,7 @@ fun ConfigurationSettingsScreen(
                         OutlinedTextField(
                             value = uiState.radio0Mac,
                             onValueChange = viewModel::updateManualRadio0Mac,
-                            label = { Text("2.4GHz Radio MAC (radio0)") },
+                            label = { Text("2.4GHz Radio MAC") },
                             modifier = Modifier.weight(1f),
                             enabled = uiState.macRandomizationEnabled,
                             singleLine = true
@@ -349,7 +394,7 @@ fun ConfigurationSettingsScreen(
                         OutlinedTextField(
                             value = uiState.radio1Mac,
                             onValueChange = viewModel::updateManualRadio1Mac,
-                            label = { Text("5GHz Radio MAC (radio1)") },
+                            label = { Text("5GHz Radio MAC") },
                             modifier = Modifier.weight(1f),
                             enabled = uiState.macRandomizationEnabled,
                             singleLine = true
@@ -410,7 +455,7 @@ fun ConfigurationSettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "2.4 GHz Radio (radio0)",
+                                text = "2.4 GHz Radio",
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Switch(
@@ -451,7 +496,7 @@ fun ConfigurationSettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "5 GHz Radio (radio1)",
+                                text = "5 GHz Radio",
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Switch(
@@ -779,12 +824,32 @@ fun ConfigurationSettingsScreen(
                 )
 
                 if (uiState.vpnProtocol != VpnProtocol.NONE) {
-                    OutlinedTextField(
-                        value = uiState.vpnConfigPath,
-                        onValueChange = viewModel::updateVpnConfigPath,
-                        label = { Text("Config file path") },
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        supportingText = { Text("Path to .ovpn or .conf file") }
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { vpnFilePicker.launch(arrayOf("*/*")) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Choose File")
+                        }
+                        if (uiState.vpnProtocol == VpnProtocol.WIREGUARD) {
+                            OutlinedButton(
+                                onClick = { showQrScanner = true },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Scan QR Code")
+                            }
+                        }
+                    }
+                    Text(
+                        text = uiState.vpnError ?: uiState.vpnConfigName.ifEmpty {
+                            "Choose the .conf or .ovpn file from your VPN provider"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (uiState.vpnError != null) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Row(
@@ -803,13 +868,14 @@ fun ConfigurationSettingsScreen(
 
             // BlueMerle / IMEI Section
             SettingsSection(
-                title = "BlueMerle (5G Modem)",
+                title = "BlueMerle (Mudi IMEI)",
                 icon = Icons.Default.SimCard,
                 enabled = uiState.installBlueMerle,
                 onToggle = viewModel::toggleInstallBlueMerle
             ) {
                 Text(
-                    text = "BlueMerle provides 5G modem IMEI randomization capabilities",
+                    text = "Blue-merle is SRLabs' package for changing the IMEI of a Mudi (GL-E750). " +
+                            "Changing an IMEI is illegal in some countries; check before you use it.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -875,11 +941,23 @@ fun ConfigurationSettingsScreen(
                     OutlinedTextField(
                         value = uiState.blueMerleVersion,
                         onValueChange = viewModel::updateBlueMerleVersion,
-                        label = { Text("Version (e.g., 1.0.0)") },
+                        label = { Text("Version (e.g., 3.1)") },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = uiState.installBlueMerle,
                         supportingText = { Text("Specify version tag without 'v' prefix") }
                     )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = uiState.blueMerleAllowUntested,
+                        onCheckedChange = { viewModel.toggleBlueMerleAllowUntested() },
+                        enabled = uiState.installBlueMerle
+                    )
+                    Text("Install even on firmware its authors have not tested")
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
@@ -973,6 +1051,15 @@ fun ConfigurationSettingsScreen(
                     )
                 }
 
+                if (uiState.firmwareSource == FirmwareSource.LOCAL_FILE && uiState.upgradeFirmware) {
+                    OutlinedButton(
+                        onClick = { firmwareFilePicker.launch(arrayOf("*/*")) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(uiState.firmwareFileName.ifEmpty { "Choose Firmware File" })
+                    }
+                }
+
                 // Show detected router info if available
                 if (uiState.detectedRouterModel.isNotEmpty()) {
                     Row(
@@ -1018,7 +1105,8 @@ fun ConfigurationSettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Keep Current Configuration")
                             Text(
-                                text = "Preserve settings after upgrade (may cause issues with major version changes)",
+                                text = "Off: the router is factory-reset and none of the other settings on this page are applied. " +
+                                    "On: they are applied after the upgrade. Do not use this between major versions.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1030,14 +1118,6 @@ fun ConfigurationSettingsScreen(
                     }
                 }
 
-                // Show firmware status/progress if any
-                uiState.firmwareStatusMessage?.let { message ->
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(80.dp)) // Space for bottom bar
@@ -1336,6 +1416,7 @@ fun TxPowerSelector(
                 ) {
                     Text(
                         text = when (level) {
+                            TxPowerLevel.KEEP -> "Keep"
                             TxPowerLevel.LOW -> "Low"
                             TxPowerLevel.MEDIUM -> "Med"
                             TxPowerLevel.HIGH -> "High"
@@ -1343,7 +1424,7 @@ fun TxPowerSelector(
                         style = MaterialTheme.typography.labelMedium
                     )
                     Text(
-                        text = "${level.dbm} dBm",
+                        text = if (level == TxPowerLevel.KEEP) "as is" else "${level.dbm} dBm",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }

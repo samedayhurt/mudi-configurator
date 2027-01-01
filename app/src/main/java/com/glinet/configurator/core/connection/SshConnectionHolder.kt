@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -85,7 +86,7 @@ class SshConnectionHolder @Inject constructor() {
     @Throws(SshException::class)
     suspend fun ensureConnected() {
         if (!isConnected() && _host.isNotEmpty() && _password.isNotEmpty()) {
-            connect(_host, _password)
+            connect(_host, _password, _port)
         }
         if (!isConnected()) {
             throw SshException("Not connected to router")
@@ -112,9 +113,21 @@ class SshConnectionHolder @Inject constructor() {
      * Execute a command and return output
      */
     @Throws(SshException::class)
-    fun executeCommand(command: String): String {
-        val executor = getCommandExecutor()
-        return executor.executeCommand(command)
+    fun executeCommand(
+        command: String,
+        timeoutMs: Long = 60_000,
+        onLine: ((String) -> Unit)? = null
+    ): String = getCommandExecutor().executeCommand(command, timeoutMs, onLine = onLine)
+
+    /**
+     * Writes a file on the router. Goes through "cat" because OpenWrt's SSH
+     * server has no SFTP support unless an extra package is installed.
+     *
+     * @param remotePath destination; must not contain quotes
+     */
+    @Throws(SshException::class)
+    fun upload(remotePath: String, content: InputStream, timeoutMs: Long = 60_000) {
+        content.use { getCommandExecutor().executeCommand("cat > '$remotePath'", timeoutMs, stdin = it) }
     }
 
     /**

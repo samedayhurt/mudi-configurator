@@ -13,8 +13,8 @@ android {
         applicationId = "com.glinet.configurator"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -70,6 +70,16 @@ android {
     }
 }
 
+// The app runs the same script on the router that people run from a computer.
+// Copied by name so nothing else in scripts/ (such as a private mudi.conf) can
+// end up in the APK.
+val bundleRouterScript by tasks.registering(Copy::class) {
+    from(rootProject.file("scripts/mudi-configure.sh"))
+    into(layout.buildDirectory.dir("generated/routerScript"))
+}
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/routerScript"))
+tasks.named("preBuild") { dependsOn(bundleRouterScript) }
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.02.00")
     implementation(composeBom)
@@ -124,8 +134,8 @@ dependencies {
     // Logging
     implementation("com.jakewharton.timber:timber:5.0.1")
 
-    // ML Kit Barcode Scanning
-    implementation("com.google.mlkit:barcode-scanning:17.2.0")
+    // QR decoding, on the device and without Google Play Services
+    implementation("com.google.zxing:core:3.5.3")
 
     // CameraX for QR scanning
     implementation("androidx.camera:camera-camera2:1.3.1")

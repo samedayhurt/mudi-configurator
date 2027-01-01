@@ -77,11 +77,8 @@ fun NavGraph(
         // Configuration Settings Screen
         composable(NavRoutes.SETTINGS) {
             ConfigurationSettingsScreen(
-                onProceed = { configParams ->
-                    navController.navigate(NavRoutes.ORCHESTRATOR) {
-                        popUpTo(NavRoutes.SETTINGS) { inclusive = true }
-                    }
-                },
+                // Settings stay on the back stack so they can be corrected.
+                onProceed = { navController.navigate(NavRoutes.ORCHESTRATOR) },
                 onBack = {
                     navController.navigate(NavRoutes.CONNECTION) {
                         popUpTo(NavRoutes.SETTINGS) { inclusive = true }

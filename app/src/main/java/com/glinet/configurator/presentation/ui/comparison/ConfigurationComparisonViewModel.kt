@@ -3,6 +3,7 @@ package com.glinet.configurator.presentation.ui.comparison
 import androidx.lifecycle.ViewModel
 import com.glinet.configurator.core.config.ConfigurationHolder
 import com.glinet.configurator.core.config.RouterConfiguration
+import com.glinet.configurator.core.router.ConfigurationPlan
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +33,14 @@ class ConfigurationComparisonViewModel @Inject constructor(
         val currentConfig = configurationHolder.getCurrentRouterConfiguration()
         val newConfig = configurationHolder.getConfiguration()
 
+        if (newConfig != null && ConfigurationPlan.isFactoryReset(newConfig)) {
+            _uiState.value = _uiState.value.copy(
+                title = "Firmware Upgrade Started",
+                message = "The router reboots with factory settings in a few minutes. Keep it powered. " +
+                    "Then open its web page, set an admin password, and run this app again for the other settings."
+            )
+        }
+
         if (currentConfig == null || newConfig == null) {
             return
         }
@@ -49,11 +58,24 @@ class ConfigurationComparisonViewModel @Inject constructor(
     ): List<ConfigComparison> {
         val comparisons = mutableListOf<ConfigComparison>()
 
+        if (after.upgradeFirmware) {
+            comparisons.add(
+                ConfigComparison(
+                    settingName = "Firmware",
+                    beforeValue = before.firmwareVersion.ifEmpty { "(Unknown)" },
+                    afterValue = "New image installed",
+                    changed = true
+                )
+            )
+        }
+        // The upgrade erased the router, so nothing else was applied.
+        if (ConfigurationPlan.isFactoryReset(after)) return comparisons
+
         // SSID Configuration
         if (after.ssidEnabled && before.ssidName != after.ssidName) {
             comparisons.add(
                 ConfigComparison(
-                    settingName = "WiFi SSID (2.4GHz)",
+                    settingName = "WiFi SSID",
                     beforeValue = before.ssidName.ifEmpty { "(Not set)" },
                     afterValue = after.ssidName,
                     changed = true
@@ -109,7 +131,7 @@ class ConfigurationComparisonViewModel @Inject constructor(
         }
 
         // Wireless MAC Address (2.4GHz)
-        if (after.wirelessMacEnabled && before.radio0Mac != after.radio0Mac) {
+        if (after.macRandomizationEnabled && after.wirelessMacEnabled && before.radio0Mac != after.radio0Mac) {
             comparisons.add(
                 ConfigComparison(
                     settingName = "Wireless MAC (2.4GHz)",
@@ -121,7 +143,7 @@ class ConfigurationComparisonViewModel @Inject constructor(
         }
 
         // Wireless MAC Address (5GHz)
-        if (after.wirelessMacEnabled && before.radio1Mac != after.radio1Mac) {
+        if (after.macRandomizationEnabled && after.wirelessMacEnabled && before.radio1Mac != after.radio1Mac) {
             comparisons.add(
                 ConfigComparison(
                     settingName = "Wireless MAC (5GHz)",
@@ -144,8 +166,41 @@ class ConfigurationComparisonViewModel @Inject constructor(
             )
         }
 
+        // Radios
+        fun addRadioComparison(name: String, wasOn: Boolean, isOn: Boolean, oldPower: Int, newPower: Int) {
+            fun describe(on: Boolean, power: Int) = when {
+                !on -> "Off"
+                power > 0 -> "On, $power dBm"
+                else -> "On"
+            }
+            if (wasOn != isOn || (isOn && newPower > 0 && newPower != oldPower)) {
+                comparisons.add(
+                    ConfigComparison(
+                        settingName = "$name Radio",
+                        beforeValue = describe(wasOn, oldPower),
+                        afterValue = describe(isOn, if (newPower > 0) newPower else oldPower),
+                        changed = true
+                    )
+                )
+            }
+        }
+        addRadioComparison("2.4GHz", before.radio0Enabled, after.radio0Enabled, before.radio0TxPower, after.radio0TxPower)
+        addRadioComparison("5GHz", before.radio1Enabled, after.radio1Enabled, before.radio1TxPower, after.radio1TxPower)
+
+        // TTL
+        if (after.ttlBypassEnabled && (!before.ttlBypassEnabled || before.ttlValue != after.ttlValue)) {
+            comparisons.add(
+                ConfigComparison(
+                    settingName = "Outgoing TTL",
+                    beforeValue = if (before.ttlBypassEnabled) "${before.ttlValue}" else "Unchanged",
+                    afterValue = "${after.ttlValue}",
+                    changed = true
+                )
+            )
+        }
+
         // IPv6 Status
-        if (before.disableIpv6 != after.disableIpv6) {
+        if (after.disableIpv6 && !before.disableIpv6) {
             comparisons.add(
                 ConfigComparison(
                     settingName = "IPv6",
@@ -157,7 +212,7 @@ class ConfigurationComparisonViewModel @Inject constructor(
         }
 
         // WAN Firewall
-        if (before.blockInboundWan != after.blockInboundWan) {
+        if (after.blockInboundWan && !before.blockInboundWan) {
             comparisons.add(
                 ConfigComparison(
                     settingName = "WAN Inbound Traffic",
@@ -169,7 +224,7 @@ class ConfigurationComparisonViewModel @Inject constructor(
         }
 
         // LuCI Installation
-        if (before.installLuci != after.installLuci) {
+        if (after.installLuci && !before.installLuci) {
             comparisons.add(
                 ConfigComparison(
                     settingName = "LuCI Web Interface",
@@ -232,7 +287,7 @@ class ConfigurationComparisonViewModel @Inject constructor(
         }
 
         // IMEI
-        if (after.changeImei && after.newImei.isNotEmpty()) {
+        if (after.installBlueMerle && after.changeImei) {
             comparisons.add(
                 ConfigComparison(
                     settingName = "IMEI",
@@ -251,6 +306,8 @@ class ConfigurationComparisonViewModel @Inject constructor(
  * UI State for Configuration Comparison screen
  */
 data class ConfigurationComparisonState(
+    val title: String = "Configuration Applied",
+    val message: String = "Every setting was checked on the router after the restart.",
     val comparisons: List<ConfigComparison> = emptyList()
 )
 

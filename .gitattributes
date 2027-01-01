@@ -1,0 +1,5 @@
+# Shell scripts must keep LF line endings, or they break on the router.
+*.sh text eol=lf
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary

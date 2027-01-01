@@ -4,9 +4,10 @@ import com.glinet.configurator.core.security.InputValidator
 import com.glinet.configurator.domain.exception.SshException
 import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.JSchException
-import timber.log.Timber
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 
 /**
  * Executes UCI commands and other shell commands via SSH.
@@ -24,46 +25,88 @@ class SshCommandExecutor(
 ) {
     companion object {
         private const val CHANNEL_EXEC = "exec"
-        private const val TAG = "SshCommandExecutor"
+        private const val CHANNEL_CONNECT_TIMEOUT = 15000
+        private const val POLL_INTERVAL_MS = 20L
         private const val DEFAULT_COMMAND_TIMEOUT = 30000 // 30 seconds
         private const val UTF_8 = "UTF-8"
     }
 
     /**
-     * Executes a shell command via SSH.
+     * Runs a shell command and waits for it to finish. Blocks the calling thread
+     * and stops early if that thread is interrupted.
+     *
+     * Commands are not logged: they can contain passwords.
      *
      * @param command The command to execute
-     * @param timeoutMs Command execution timeout in milliseconds
-     * @return The command output as a string
-     * @throws SshException if execution fails
+     * @param timeoutMs How long the command may take in total
+     * @param stdin Sent to the command's standard input
+     * @param onLine Called with each line of output as it arrives
+     * @return The command's standard output
+     * @throws SshException if it cannot run, times out or exits with an error
      */
     @Throws(SshException::class)
     fun executeCommand(
         command: String,
-        timeoutMs: Long = DEFAULT_COMMAND_TIMEOUT.toLong()
+        timeoutMs: Long = DEFAULT_COMMAND_TIMEOUT.toLong(),
+        stdin: InputStream = ByteArrayInputStream(ByteArray(0)),
+        onLine: ((String) -> Unit)? = null
     ): String {
-        return try {
-            Timber.tag(TAG).d("Executing command: $command")
-
-            val session = sshClient.getSession()
-            val channel = session.openChannel(CHANNEL_EXEC) as ChannelExec
-
-            channel.apply {
-                setCommand(command)
-                setInputStream(null)
-                connect(timeoutMs.toInt())
-            }
-
-            val output = readChannelOutput(channel)
-            Timber.tag(TAG).d("Command executed successfully")
-
-            // Disconnect channel
-            channel.disconnect()
-
-            output
+        val channel = try {
+            sshClient.getSession().openChannel(CHANNEL_EXEC) as ChannelExec
         } catch (e: JSchException) {
-            Timber.tag(TAG).e(e, "Failed to execute command: $command")
-            throw SshException("Failed to execute command: ${e.message}", e)
+            throw SshException("Lost the connection to the router: ${e.message}", e)
+        }
+        val errors = ByteArrayOutputStream()
+        val output = StringBuilder()
+        val pending = ByteArrayOutputStream()
+
+        fun endLine() {
+            val line = pending.toString(UTF_8).trimEnd('\r')
+            pending.reset()
+            output.append(line).append('\n')
+            onLine?.invoke(line)
+        }
+
+        try {
+            channel.setCommand(command)
+            channel.setInputStream(stdin)
+            channel.setErrStream(errors)
+            val input = channel.inputStream
+            channel.connect(CHANNEL_CONNECT_TIMEOUT)
+
+            val deadline = System.nanoTime() + timeoutMs * 1_000_000
+            val buffer = ByteArray(8192)
+            while (true) {
+                val closed = channel.isClosed
+                while (input.available() > 0) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    for (i in 0 until count) {
+                        if (buffer[i] == '\n'.code.toByte()) endLine() else pending.write(buffer[i].toInt())
+                    }
+                }
+                if (closed) break
+                if (System.nanoTime() > deadline) throw SshException("The router took too long to answer")
+                Thread.sleep(POLL_INTERVAL_MS)
+            }
+            if (pending.size() > 0) endLine()
+        } catch (e: JSchException) {
+            throw SshException("Could not run a command on the router: ${e.message}", e)
+        } catch (e: IOException) {
+            throw SshException("Lost the connection to the router: ${e.message}", e)
+        } finally {
+            channel.disconnect()
+        }
+
+        when (channel.exitStatus) {
+            0 -> return output.toString()
+            -1 -> throw SshException("Lost the connection to the router")
+            else -> {
+                val reason = output.lines().lastOrNull { it.startsWith("[fail] ") && !it.startsWith("[fail] Stopped") }
+                    ?.removePrefix("[fail] ")
+                    ?: errors.toString(UTF_8).trim().ifEmpty { "The command failed (exit code ${channel.exitStatus})" }
+                throw SshException(reason)
+            }
         }
     }
 
@@ -270,31 +313,5 @@ class SshCommandExecutor(
     fun getUptime(): String {
         val command = "uptime"
         return executeCommand(command).trim()
-    }
-
-    /**
-     * Reads the output from an SSH channel.
-     *
-     * @param channel The SSH channel
-     * @return The channel output as a string
-     * @throws SshException if reading fails
-     */
-    @Throws(SshException::class)
-    private fun readChannelOutput(channel: ChannelExec): String {
-        return try {
-            val reader = BufferedReader(InputStreamReader(channel.inputStream, UTF_8))
-            val output = StringBuilder()
-            var line: String?
-
-            while (reader.readLine().also { line = it } != null) {
-                output.append(line).append("\n")
-            }
-
-            reader.close()
-            output.toString()
-        } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "Error reading channel output")
-            throw SshException("Failed to read command output: ${e.message}", e)
-        }
     }
 }

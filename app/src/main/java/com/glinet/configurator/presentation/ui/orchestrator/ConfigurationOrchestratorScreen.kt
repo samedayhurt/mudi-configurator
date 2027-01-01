@@ -1,5 +1,6 @@
 package com.glinet.configurator.presentation.ui.orchestrator
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,11 +29,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -42,7 +45,6 @@ import com.glinet.configurator.core.result.Result
 import com.glinet.configurator.presentation.ui.components.ConnectionStatusBar
 import com.glinet.configurator.presentation.ui.components.ErrorDialogIfVisible
 import com.glinet.configurator.presentation.ui.components.ProgressStepper
-import com.glinet.configurator.presentation.ui.components.ResumeConfigurationDialog
 import com.glinet.configurator.presentation.ui.components.TerminalOutput
 
 /**
@@ -84,15 +86,12 @@ fun ConfigurationOrchestratorScreen(
         }
     }
 
-    // Show resume dialog if saved progress exists
-    val savedProgress = uiState.savedProgress
-    if (uiState.showResumeDialog && savedProgress != null) {
-        ResumeConfigurationDialog(
-            savedProgress = savedProgress,
-            onResumeClick = viewModel::resumeFromSaved,
-            onStartFreshClick = viewModel::startFresh,
-            onDismiss = viewModel::dismissResumeDialog
-        )
+    // Leaving, or the phone going to sleep, would drop the connection mid-run.
+    BackHandler(enabled = uiState.isOrchestrating) {}
+    val view = LocalView.current
+    DisposableEffect(uiState.isOrchestrating) {
+        view.keepScreenOn = uiState.isOrchestrating
+        onDispose { view.keepScreenOn = false }
     }
 
     Scaffold(
@@ -254,19 +253,6 @@ fun ConfigurationContent(
             }
         }
 
-        // Clear saved progress button (only show when not orchestrating)
-        if (!uiState.isOrchestrating && !uiState.isComplete) {
-            TextButton(
-                onClick = viewModel::clearSavedProgress,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "Clear Saved Progress",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-        }
-
         // Error message display
         if (uiState.hasError && uiState.errorMessage != null) {
             ErrorMessageCard(
@@ -290,7 +276,8 @@ fun ConfigurationContent(
             newSsidName = uiState.newSsidName,
             isReconnecting = uiState.isReconnecting,
             reconnectionMessage = uiState.reconnectionMessage,
-            onDismiss = viewModel::dismissReconnectionPrompt
+            onConfirm = viewModel::confirmWifiJoined,
+            onDismiss = viewModel::skipWifiJoin
         )
     }
 }
@@ -398,11 +385,13 @@ fun SsidReconnectionDialog(
     newSsidName: String,
     isReconnecting: Boolean,
     reconnectionMessage: String?,
+    onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     AlertDialog(
-        onDismissRequest = { if (!isReconnecting) onDismiss() },
+        // Only the buttons close this: a stray tap must not end the run.
+        onDismissRequest = {},
         icon = {
             Icon(
                 imageVector = Icons.Default.Wifi,
@@ -435,6 +424,13 @@ fun SsidReconnectionDialog(
                         )
                     }
                 } else {
+                    if (reconnectionMessage != null) {
+                        Text(
+                            text = reconnectionMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                     // Prompt to connect
                     Text(
                         text = "The router's WiFi network has been changed.",
@@ -465,7 +461,8 @@ fun SsidReconnectionDialog(
                         }
                     }
                     Text(
-                        text = "Please connect your device to this network, then the app will automatically reconnect to the router.",
+                        text = "Connect this phone to that network, then come back here. If Android says it has no internet, " +
+                            "stay connected, and turn mobile data off if the router cannot be reached.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -474,7 +471,7 @@ fun SsidReconnectionDialog(
         },
         confirmButton = {
             if (!isReconnecting) {
-                Button(onClick = onDismiss) {
+                Button(onClick = onConfirm) {
                     Text("I've Connected")
                 }
             }
@@ -482,7 +479,7 @@ fun SsidReconnectionDialog(
         dismissButton = {
             if (!isReconnecting) {
                 TextButton(onClick = onDismiss) {
-                    Text("Cancel")
+                    Text("Not Now")
                 }
             }
         },

@@ -4,6 +4,7 @@ import android.app.Application
 import com.glinet.configurator.BuildConfig
 import dagger.hilt.android.HiltAndroidApp
 import timber.log.Timber
+import java.io.File
 
 /**
  * Main application class for the Mudi Configurator.
@@ -29,6 +30,9 @@ class MudiConfiguratorApp : Application() {
             // In production, you might want to plant a custom release tree
             Timber.plant(ReleaseTree())
         }
+
+        // Version 1.0 saved the WiFi password here in plain text.
+        File(filesDir, "datastore/configuration_progress.preferences_pb").delete()
 
         Timber.d("Mudi Configurator Application initialized")
     }

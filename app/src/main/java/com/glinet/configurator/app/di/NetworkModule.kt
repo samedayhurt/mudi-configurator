@@ -1,5 +1,6 @@
 package com.glinet.configurator.app.di
 
+import com.glinet.configurator.BuildConfig
 import com.glinet.configurator.data.datasource.remote.http.RouterHttpService
 import com.glinet.configurator.data.datasource.remote.ssh.SshClientFactory
 import com.google.gson.Gson
@@ -53,7 +54,11 @@ object NetworkModule {
         val loggingInterceptor = HttpLoggingInterceptor { message ->
             Timber.tag("OkHttp").d(message)
         }
-        loggingInterceptor.level = HttpLoggingInterceptor.Level.BODY
+        loggingInterceptor.level = if (BuildConfig.DEBUG) {
+            HttpLoggingInterceptor.Level.BASIC
+        } else {
+            HttpLoggingInterceptor.Level.NONE
+        }
         return loggingInterceptor
     }
 

@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -33,16 +34,18 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.ReaderException
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
 import timber.log.Timber
 import java.util.concurrent.Executors
 
 /**
- * QR Code Scanner composable using CameraX and ML Kit.
- * Scans WireGuard/OpenVPN config QR codes.
+ * QR Code Scanner composable using CameraX and ZXing.
+ * Scans WireGuard config QR codes. Decoding happens on the device.
  *
  * @param onQrCodeScanned Callback when a QR code is successfully scanned
  * @param onDismiss Callback when scanner is dismissed
@@ -131,7 +134,7 @@ fun QrCodeScanner(
 }
 
 /**
- * Camera preview with ML Kit barcode scanning
+ * Camera preview that looks for a QR code in every frame
  */
 @Composable
 private fun CameraPreviewWithScanning(
@@ -142,17 +145,9 @@ private fun CameraPreviewWithScanning(
     val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
     val executor = remember { Executors.newSingleThreadExecutor() }
 
-    // ML Kit barcode scanner
-    val barcodeScanner = remember {
-        val options = BarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-            .build()
-        BarcodeScanning.getClient(options)
-    }
-
     DisposableEffect(Unit) {
         onDispose {
-            barcodeScanner.close()
+            if (cameraProviderFuture.isDone) cameraProviderFuture.get().unbindAll()
             executor.shutdown()
         }
     }
@@ -174,31 +169,10 @@ private fun CameraPreviewWithScanning(
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
                     .also { analysis ->
-                        analysis.setAnalyzer(executor) { imageProxy ->
-                            val mediaImage = imageProxy.image
-                            if (mediaImage != null) {
-                                val image = InputImage.fromMediaImage(
-                                    mediaImage,
-                                    imageProxy.imageInfo.rotationDegrees
-                                )
-
-                                barcodeScanner.process(image)
-                                    .addOnSuccessListener { barcodes ->
-                                        for (barcode in barcodes) {
-                                            barcode.rawValue?.let { qrContent ->
-                                                Timber.d("QR Code detected: ${qrContent.take(50)}...")
-                                                onQrCodeDetected(qrContent)
-                                            }
-                                        }
-                                    }
-                                    .addOnFailureListener { e ->
-                                        Timber.e(e, "Barcode scanning failed")
-                                    }
-                                    .addOnCompleteListener {
-                                        imageProxy.close()
-                                    }
-                            } else {
-                                imageProxy.close()
+                        analysis.setAnalyzer(executor) { frame ->
+                            // The callback updates the UI, so it has to leave this thread.
+                            frame.use { decodeQrCode(it) }?.let { text ->
+                                ContextCompat.getMainExecutor(ctx).execute { onQrCodeDetected(text) }
                             }
                         }
                     }
@@ -226,4 +200,23 @@ private fun CameraPreviewWithScanning(
         },
         modifier = Modifier.fillMaxSize()
     )
+}
+
+/** Returns the text of a QR code in the frame, or null if there is none. */
+internal fun decodeQrCode(frame: ImageProxy): String? {
+    val plane = frame.planes[0]  // brightness, which is all a QR code needs
+    val rowStride = plane.rowStride
+    val pixels = ByteArray(plane.buffer.remaining()).also { plane.buffer.get(it) }
+    // The last row may come without its padding.
+    val rows = minOf(frame.height, (pixels.size + rowStride - frame.width) / rowStride)
+    val padded = pixels.copyOf(rowStride * rows)
+    val source = PlanarYUVLuminanceSource(padded, rowStride, rows, 0, 0, frame.width, rows, false)
+    return try {
+        QRCodeReader().decode(
+            BinaryBitmap(HybridBinarizer(source)),
+            mapOf(DecodeHintType.TRY_HARDER to true)
+        ).text
+    } catch (e: ReaderException) {
+        null
+    }
 }
