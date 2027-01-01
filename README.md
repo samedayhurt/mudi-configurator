@@ -1,109 +1,217 @@
-# Mudi Configurator
+<div align="center">
 
-Set up a GL.iNet Mudi (GL-E750), or another GL.iNet or OpenWrt router, for
-better privacy in one go. There are two ways to run it:
+# 🛰️ Mudi Configurator
 
-- **Android app**: pick the settings on your phone.
-- **Shell script**: [`scripts/mudi-configure.sh`](scripts/mudi-configure.sh),
-  for any computer that can SSH to the router.
+**One tap (or one command) to turn a GL.iNet travel router into a quieter, more private one.**
 
-Both do exactly the same thing: the app carries a copy of the script and runs it
-on the router. Every setting is optional, and every one is checked on the router
-afterwards.
+![Version](https://img.shields.io/badge/version-1.1.0-7c3aed?style=for-the-badge)
+![Android](https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=for-the-badge&logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7f52ff?style=for-the-badge&logo=kotlin&logoColor=white)
+![Shell](https://img.shields.io/badge/POSIX-shell_script-f59e0b?style=for-the-badge&logo=gnubash&logoColor=white)
+![Telemetry](https://img.shields.io/badge/telemetry-zero-ef4444?style=for-the-badge)
 
-## What it can change
+[📱 Get the app](#-install-the-app) · [💻 Use the script](#-run-it-from-a-computer) · [✨ Features](#-features) · [🐛 Help](#-troubleshooting)
 
-| Setting | What happens |
+</div>
+
+---
+
+Built for the **GL.iNet Mudi (GL-E750)**, and usable on other GL.iNet and OpenWrt
+routers. There are two ways to run it:
+
+| 📱 **Android app** | 💻 **Shell script** |
 |---|---|
-| WiFi | Network name, password and hidden on/off for both bands. Guest networks are left alone |
-| MAC addresses | WAN (looks like a phone or laptop) and both radios |
-| Radios | On/off and transmit power. One radio always stays on |
-| Hostname | Any name, or a random one |
-| DNS | Applies to every uplink, including cellular and repeater |
-| Firewall | Turn IPv6 off, drop unsolicited traffic from the WAN |
-| TTL | Fixed TTL on outgoing packets |
-| Packages | Remove GL.iNet cloud, remote access and telemetry packages |
-| LuCI | Install the OpenWrt web interface |
-| VPN | WireGuard or OpenVPN from your provider's file, with a kill switch |
-| [Blue-merle](https://github.com/srlabs/blue-merle) | Install it and set the IMEI (Mudi only) |
-| Firmware | Flash an image from a URL or a file |
+| Pick your settings on your phone and watch the log roll by | One file, for any computer that can SSH to the router |
+| Scan a WireGuard QR code, generate passwords, see before and after | Settings file, dry runs, single steps, easy to repeat |
 
-## From a computer
+> 💡 **Same engine in both.** The app carries a copy of
+> [`mudi-configure.sh`](scripts/mudi-configure.sh) and runs it on the router, so you
+> get the same result either way.
 
-Needs `ssh` and a POSIX shell: Linux, macOS, WSL or Git Bash on Windows.
+## ✨ Features
+
+Every setting is optional, and every one is **checked on the router afterwards**.
+
+### 🎭 Blend in
+- 🪪 **MAC addresses**: the WAN side can look like a phone or laptop, and both radios get their own
+- 🏷️ **Hostname**: pick a name, or roll a random one
+- ⏱️ **TTL**: a fixed TTL on outgoing packets
+- 📡 **Blue-merle**: install it and set the IMEI *(Mudi only)*
+
+### 🔒 Lock down
+- 🧱 **Firewall**: drop unsolicited traffic from the WAN
+- 🚫 **IPv6**: turn it off to prevent leaks
+- 🌐 **DNS**: Cloudflare, Quad9, AdGuard, Mullvad and more, or your own, on every uplink including cellular and repeater
+- 🛡️ **VPN**: WireGuard or OpenVPN from your provider's file, with a kill switch
+
+### 🧹 Clean up
+- 🗑️ **Packages**: remove GL.iNet cloud, remote access and telemetry packages
+- 🖥️ **LuCI**: install the full OpenWrt web interface
+- 💾 **Firmware**: flash an image from a URL or a file
+
+### 📶 Make it yours
+- 🛜 **WiFi**: name, password and hidden on/off for both bands. Guest networks are left alone
+- 🔊 **Radios**: on/off and transmit power. One radio always stays on
+
+## 🎯 Which routers?
+
+| Router | Settings | Blue-merle |
+|---|:---:|:---:|
+| **GL-E750 (Mudi)** | 🎯 Main target | ✅ |
+| Other GL.iNet routers | 🤞 Should work | ❌ |
+| Other OpenWrt routers | 🤞 Should work | ❌ |
+
+See [what has been tested](#-what-has-been-tested) for the honest details.
+
+## 📱 Install the app
+
+1. ⬇️ Download **[mudi-configurator.apk](https://github.com/samedayhurt/mudi-configurator/releases/latest/download/mudi-configurator.apk)** on your phone.
+2. 📦 Open it, and allow installs from your browser if Android asks.
+3. 🛜 Join the router's WiFi.
+4. 🔑 Open **GL-iNet Configurator** and enter the router's address (usually
+   `192.168.8.1`) and admin password.
+5. 🎛️ Choose your settings, tap **Proceed**, then **Start Configuration**.
+6. 🔄 When asked, join the new WiFi network and tap **I've Connected**.
+7. 🎉 See what changed.
+
+> 📶 If Android says the network has no internet, stay connected. If the router
+> can't be reached, turn mobile data off.
+
+The full walkthrough is in [QUICK_START.md](QUICK_START.md).
+
+## 💻 Run it from a computer
+
+Works with `ssh` and a POSIX shell: 🐧 Linux, 🍎 macOS, or 🪟 Windows with WSL or Git Bash.
 
 ```sh
 cd scripts
-./mudi-configure.sh --init > mudi.conf    # sample settings, with comments
-# edit mudi.conf
-./mudi-configure.sh -c mudi.conf --dry-run   # show what would run
-./mudi-configure.sh -c mudi.conf             # do it
+./mudi-configure.sh --init > mudi.conf       # 📝 sample settings, with comments
+# ✏️  edit mudi.conf
+./mudi-configure.sh -c mudi.conf --dry-run   # 👀 preview, changes nothing
+./mudi-configure.sh -c mudi.conf             # 🚀 go
 ```
 
-Or without a file:
+In a hurry? Skip the file:
 
 ```sh
 ./mudi-configure.sh -s WIFI_SSID=Cabin -s WIFI_PASSWORD=ask -s WAN_MAC=random -s TTL=65
 ```
 
-Also useful: `--show` prints the router's current settings, `--verify` only
-checks them, `--step dns,ttl` runs some of the steps, and `--help` lists the rest.
+| Option | What it does |
+|---|---|
+| `--show` | 🔍 Print the router's current settings |
+| `--verify` | ✅ Only check that the settings are in place |
+| `--step dns,ttl` | 🎯 Run just some of the steps |
+| `-i KEY` | 🗝️ Log in with an SSH key |
+| `--help` | 📖 Everything else |
 
-- SSH asks for the router's admin password. In Git Bash it asks several times;
-  use a key (`-i`) to avoid that.
-- The router's `/etc/config` is saved to the current folder first, as
-  `mudi-backup-….tar.gz`. It contains passwords, as does `mudi.conf`.
-- In a settings file, everything between the outer quotes is taken literally.
-  Nothing is expanded and there are no escapes, so `WIFI_PASSWORD='it's $5'` works.
+- 🔑 SSH asks for the router's admin password. Git Bash asks several times, so a
+  key is nicer there.
+- 💾 The router's `/etc/config` is saved to the current folder first, as
+  `mudi-backup-….tar.gz`. **It contains passwords, and so does `mudi.conf`.**
+- ✍️ In a settings file, everything between the outer quotes is taken literally, so
+  `WIFI_PASSWORD='it's $5'` just works.
 
-## From a phone
+## 🔄 How a run works
 
-1. Connect the phone to the router's WiFi.
-2. Open the app and enter the router's address (usually `192.168.8.1`) and admin
-   password.
-3. Choose the settings and tap **Proceed**, then **Start Configuration**.
-4. When asked, join the new WiFi network and tap **I've Connected**.
+```
+ 🔌 Connect ──▶ 🔍 Read current ──▶ ⚙️ Apply steps ──▶ 🔁 Restart ──▶ ✅ Verify
+```
 
-If Android says the network has no internet, stay connected, and turn mobile data
-off if the router cannot be reached. See [QUICK_START.md](QUICK_START.md) for
-more, and [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md) to build the app.
+The steps run in this order, and a run stops at the first one that fails:
 
-## Good to know
+🗑️ packages → 🛜 WiFi → 🪪 MAC → 🔊 radios → 🏷️ hostname → 🌐 DNS → 🧱 firewall →
+⏱️ TTL → 🖥️ LuCI → 🛡️ VPN → 📡 Blue-merle
 
-- **Firmware goes first.** Unless you keep the settings, the router comes back
+Fix the cause and run it again: repeating a step is safe.
+
+## ⚠️ Good to know
+
+- 💾 **Firmware goes first.** Unless you keep the settings, the router comes back
   factory-reset. Set its admin password again, then run the other settings.
-- **Blue-merle** is only tested by its authors on Mudi firmware 4.3.26. Other
-  versions are refused unless you override that. Changing an IMEI is illegal in
-  some countries: check before you do it.
-- **VPN**: do not also run GL.iNet's own VPN client, or the two compete. With the
-  kill switch on, devices have no internet while the VPN is down.
-- **Mullvad's 100.64.0.x DNS** only answers inside a Mullvad VPN.
-- **Going back**: restore the backup, or reset the router to factory settings.
+- 📡 **Blue-merle** is only tested by its authors on Mudi firmware 4.3.26. Other
+  versions are refused unless you override that.
+- ⚖️ **Changing an IMEI is illegal in some countries.** Check before you do it.
+- 🛡️ **One VPN at a time.** Don't also run GL.iNet's own VPN client. With the kill
+  switch on, devices have no internet while the VPN is down.
+- 🦫 **Mullvad's 100.64.0.x DNS** only answers inside a Mullvad VPN.
+- ⏪ **Going back**: restore the backup, or reset the router to factory settings.
 
-## What has been tested
+## 🔐 Privacy and security
 
-The script and the app were run against OpenWrt 21.02, 22.03 and 23.05 (iptables
-and nftables), in containers set up to resemble a Mudi. Not tested yet:
-a physical Mudi, a real modem or IMEI change, and a complete firmware flash.
+- 🙅 **No analytics, no Google Play Services.** QR codes are decoded on the phone.
+- 🧠 **Secrets stay in memory.** The app doesn't save passwords or VPN keys. The
+  router's copy is deleted when a run ends, or within 30 minutes if the connection
+  was lost.
+- 🙈 **Passwords are masked** in the log.
+- 🤝 **Use the app on a network you trust**: it doesn't verify the router's SSH host
+  key. The script uses your normal `known_hosts`.
 
-## Security
+| 🛡️ Helps against | ⚠️ Does not help against |
+|---|---|
+| Router fingerprinting by MAC or hostname | Traffic analysis by your ISP |
+| Vendor cloud and telemetry | A compromised router or firmware |
+| DNS and IPv6 leaks | Zero-day exploits |
+| Traffic slipping past the VPN | Someone with physical access |
 
-- No analytics and no Google Play Services. QR codes are decoded on the phone.
-- The app keeps passwords and VPN keys in memory only. The router's copy is
-  deleted when a run ends, or within 30 minutes if the connection was lost.
-- The app does not verify the router's SSH host key, so use it on a network you
-  trust. The script uses your normal `known_hosts`.
+## 🧪 What has been tested
 
-This helps against router fingerprinting, vendor telemetry, and DNS or IPv6
-leaks. It does not help against traffic analysis, a compromised router, or
-someone with physical access.
+| | |
+|---|---|
+| ✅ **Tested** | OpenWrt 21.02, 22.03 and 23.05 (iptables and nftables), in containers set up to resemble a Mudi. The app on an Android 14 emulator |
+| ⏳ **Not yet** | A physical Mudi, a real modem or IMEI change, and a complete firmware flash |
 
-## License and disclaimer
+Tried it on real hardware? [Tell us how it went!](https://github.com/samedayhurt/mudi-configurator/issues) 🙌
+
+## 🐛 Troubleshooting
+
+| 😵 Problem | 🔧 Fix |
+|---|---|
+| SSH authentication failed | Check the admin password by logging in to the router's web page |
+| Connection timeout or refused | Join the router's WiFi, and turn off mobile data and any VPN on the phone |
+| Can't reach the router after the restart | Join the **new** WiFi first. Hidden networks have to be added by hand |
+| A package could not be downloaded | The router has no internet. Connect it, then retry |
+| Image is not valid for this router | The firmware is for another model. Nothing was flashed |
+| Blue-merle refuses the firmware | Install the version its authors tested, or choose to go ahead anyway |
+
+## 🛠️ Build it yourself
+
+You need JDK 17 and Android SDK 34.
+
+```sh
+git clone https://github.com/samedayhurt/mudi-configurator.git
+cd mudi-configurator
+./gradlew assembleDebug        # 🔨 build
+./gradlew testDebugUnitTest    # 🧪 test
+```
+
+Made with Kotlin, Jetpack Compose, Material 3, Hilt, JSch and ZXing. Signing,
+router tests and how it all fits together are in
+[BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md).
+
+## 🤝 Contributing
+
+Bug reports, ideas and pull requests are welcome. Router logic goes in
+[`mudi-configure.sh`](scripts/mudi-configure.sh), so the app and the script both get
+it.
+
+## 🙏 Thanks
+
+- 📡 [SRLabs](https://srlabs.de/) for [Blue-merle](https://github.com/srlabs/blue-merle)
+- 🛰️ [GL.iNet](https://www.gl-inet.com/) for the routers
+- 🐧 [OpenWrt](https://openwrt.org/) for the system they run on
+
+## 📄 License and disclaimer
 
 MIT License.
 
-For education and privacy. You are responsible for following the law where you
-are, and your carrier's terms. No liability is accepted for misuse.
+For education and privacy. You are responsible for following the law where you are,
+and your carrier's terms. No liability is accepted for misuse.
 
-Thanks to [SRLabs](https://srlabs.de/) for Blue-merle,
-[GL.iNet](https://www.gl-inet.com/) and [OpenWrt](https://openwrt.org/).
+---
+
+<div align="center">
+
+**Built with ❤️ for privacy and security**
+
+</div>
